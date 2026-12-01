@@ -4,17 +4,19 @@ from pathlib import Path
 from urllib.request import urlopen
 from urllib.error import URLError, HTTPError
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import OpenAI, RateLimitError, APIError
 
 load_dotenv(Path(__file__).with_name(".env"))
 
 BACKEND_MENU_URL = os.getenv("BACKEND_MENU_URL", "http://localhost:3000/api/menu/ia")
+MODELO_PRINCIPAL = os.getenv("OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")
+MODELO_RESPALDO = os.getenv("OPENROUTER_FALLBACK_MODEL", "openrouter/free")
 
 cliente = OpenAI(
     base_url="https://openrouter.ai/api/v1",
     api_key=os.getenv("OPENROUTER_API_KEY"),
     timeout=15.0,
-    max_retries=0
+    max_retries=2
 )
 
 
@@ -27,6 +29,16 @@ def obtener_menu_desde_backend(timeout: float = 5.0):
             return data if isinstance(data, list) else None
     except (URLError, HTTPError, TimeoutError, json.JSONDecodeError, OSError):
         return None
+
+
+def _llamar_modelo(modelo: str, mensajes: list):
+    respuesta = cliente.chat.completions.create(
+        model=modelo,
+        messages=mensajes,
+        max_tokens=500
+    )
+    contenido = respuesta.choices[0].message.content
+    return contenido.strip() if contenido else ""
 
 
 def responder(mensaje, historial=None, menu=None):
@@ -68,18 +80,24 @@ Reglas:
         "content": mensaje
     })
 
-    respuesta = cliente.chat.completions.create(
-        model="baidu/ernie-5.5-flash-preview:free",
-        messages=mensajes,
-        max_tokens=500
-    )
+    modelos = [MODELO_PRINCIPAL]
+    if MODELO_RESPALDO and MODELO_RESPALDO != MODELO_PRINCIPAL:
+        modelos.append(MODELO_RESPALDO)
 
-    contenido = respuesta.choices[0].message.content
+    ultimo_error = None
+    for modelo in modelos:
+        try:
+            contenido = _llamar_modelo(modelo, mensajes)
+            if contenido:
+                return contenido
+        except (RateLimitError, APIError) as err:
+            ultimo_error = err
+            continue
 
-    if not contenido or not contenido.strip():
-        return "No pude generar una respuesta. Intenta nuevamente."
+    if ultimo_error:
+        raise ultimo_error
 
-    return contenido
+    return "No pude generar una respuesta. Intenta nuevamente."
 
 
 if __name__ == "__main__":
