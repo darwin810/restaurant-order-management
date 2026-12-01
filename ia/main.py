@@ -2,14 +2,14 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from typing import Literal
 from openai import RateLimitError, APIConnectionError, APIError
-from chatbot import responder
+from chatbot import responder, obtener_menu_desde_backend
 
 app = FastAPI(
     title="Restaurante Inteligente IA",
     description="API del asistente inteligente del restaurante",
     version="1.0.0"
 )
-    
+
 
 class MensajeHistorial(BaseModel):
     role: Literal["user", "assistant"]
@@ -50,8 +50,7 @@ def chat(datos: Mensaje):
 
     historial = [m.model_dump() for m in datos.historial]
 
-    # Posteriormente obtendremos el menú desde el servidor.
-    menu = None
+    menu = obtener_menu_desde_backend()
 
     try:
         respuesta = responder(mensaje, historial, menu)
