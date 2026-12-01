@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getMenu, postCategoria, getCategorias, putCategoria, patchEstadoCategoria, postProducto, getProductosAdmin, putProducto, patchDisponibilidadProducto, postIngrediente, getIngredientes, postProductoIngrediente, getProductoIngredientes } from "../controllers/menucontroller";
+import { getMenu, postCategoria, getCategorias, putCategoria, patchEstadoCategoria, postProducto, getProductosAdmin, putProducto, patchDisponibilidadProducto, postIngrediente, getIngredientes, postProductoIngrediente, getProductoIngredientes, getMenuIA } from "../controllers/menucontroller";
 
 const router = Router();
 
@@ -16,5 +16,6 @@ router.post("/ingredientes", postIngrediente);
 router.get("/ingredientes", getIngredientes);
 router.post("/productos/:id/ingredientes", postProductoIngrediente);
 router.get("/productos/:id/ingredientes", getProductoIngredientes);
+router.get("/ia", getMenuIA)
 
 export default router;
