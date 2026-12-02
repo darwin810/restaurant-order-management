@@ -4,6 +4,9 @@ import {
     Calculator,
     CheckCircle2,
     IdCard,
+    LayoutGrid,
+    List,
+    Printer,
     ReceiptText,
     RefreshCw,
     RotateCcw,
@@ -87,6 +90,7 @@ function calcularDesgloseVuelto(vueltoSoles) {
 export default function VistaCaja() {
     const [filtro, setFiltro] = useState("efectivo_pendiente");
     const [busqueda, setBusqueda] = useState("");
+    const [modoVista, setModoVista] = useState("tabla");
     const [pedidos, setPedidos] = useState([]);
     const [menu, setMenu] = useState([]);
     const [cargando, setCargando] = useState(true);
@@ -168,31 +172,40 @@ export default function VistaCaja() {
     const busquedaNorm = normalizarTexto(busqueda);
 
     const pedidosFiltrados = useMemo(() => {
+        // Siempre ordenar del más reciente al más antiguo para atención rápida en Caja
+        const ordenados = [...pedidos].sort((a, b) => Number(b.id) - Number(a.id));
+
         // Cuando hay texto en el buscador, buscar dinámicamente en TODOS los pedidos (pendientes y boletas pagadas)
-        let base = pedidos;
         if (!busquedaNorm) {
             if (filtro === "efectivo_pendiente") {
-                base = pedidos.filter(
+                return ordenados.filter(
                     (p) =>
                         p.estado === "pendiente_caja" ||
                         (p.metodo_pago === "efectivo" && !p.pagado && p.estado !== "cancelado")
                 );
-            } else if (filtro === "yape_pendiente") {
-                base = pedidos.filter((p) => p.estado === "pendiente");
-            } else if (filtro === "pagados_todos") {
-                base = pedidos.filter(
+            }
+            if (filtro === "yape_pendiente") {
+                return ordenados.filter((p) => p.estado === "pendiente");
+            }
+            if (filtro === "pagados_todos") {
+                return ordenados.filter(
                     (p) =>
                         p.estado !== "cancelado" &&
                         (Boolean(p.pagado) || ESTADOS_PAGADOS.has(p.estado))
                 );
-            } else if (filtro !== "todos") {
-                base = pedidos.filter((p) => p.estado === filtro);
             }
-            return base;
+            if (filtro !== "todos") {
+                return ordenados.filter((p) => p.estado === filtro);
+            }
+            return ordenados;
         }
 
-        return pedidos.filter((p) => {
+        const tokens = busquedaNorm.split(/\s+/).filter(Boolean);
+        return ordenados.filter((p) => {
             const serie = `b001-${String(p.id).padStart(6, "0")}`;
+            const nombresPlatos = (p.items || [])
+                .map((it) => mapaPlatos.get(Number(it.plato_id)) || "")
+                .join(" ");
             const campos = [
                 p.cliente_nombre,
                 p.cliente_dni,
@@ -201,12 +214,13 @@ export default function VistaCaja() {
                 `#${p.id}`,
                 String(p.id),
                 serie,
+                nombresPlatos,
             ]
                 .map(normalizarTexto)
                 .join(" ");
-            return campos.includes(busquedaNorm);
+            return tokens.every((tok) => campos.includes(tok));
         });
-    }, [pedidos, filtro, busquedaNorm]);
+    }, [pedidos, filtro, busquedaNorm, mapaPlatos]);
 
     const abrirModalCobro = (pedido) => {
         setPedidoCobro(pedido);
@@ -307,6 +321,95 @@ export default function VistaCaja() {
 
     return (
         <div>
+            {/* Buscador rápido destacado arriba de todo para pedidos masivos */}
+            <div className="card caja-finder-hero">
+                <div className="caja-finder-head">
+                    <div>
+                        <span className="caja-finder-kicker">BÚSQUEDA RÁPIDA EN CAJA</span>
+                        <h2 className="caja-finder-title">
+                            Buscar recibo o pedido por nombre de cliente
+                        </h2>
+                    </div>
+                    <div className="toolbar-actions">
+                        <div className="caja-view-toggle" role="group" aria-label="Modo de vista">
+                            <button
+                                type="button"
+                                className={`caja-view-btn ${modoVista === "tabla" ? "active" : ""}`}
+                                onClick={() => setModoVista("tabla")}
+                                title="Tabla compacta para muchos pedidos"
+                            >
+                                <List size={14} />
+                                <span>Lista rápida</span>
+                            </button>
+                            <button
+                                type="button"
+                                className={`caja-view-btn ${modoVista === "tarjetas" ? "active" : ""}`}
+                                onClick={() => setModoVista("tarjetas")}
+                                title="Vista de tarjetas"
+                            >
+                                <LayoutGrid size={14} />
+                                <span>Tarjetas</span>
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={cargando}
+                            onClick={() => cargarPedidos(false)}
+                        >
+                            <RefreshCw size={14} className={cargando ? "spin-icon" : ""} />
+                            <span>{cargando ? "Actualizando..." : "Actualizar"}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div className="caja-search-row" style={{ marginBottom: "0.75rem" }}>
+                    <div className="caja-search-wrap caja-search-wrap-lg">
+                        <Search size={18} className="caja-search-icon" aria-hidden="true" />
+                        <input
+                            className="input caja-search-input caja-search-input-lg"
+                            type="search"
+                            placeholder="Escribe el nombre del cliente (ej. Yerson), DNI, mesa o recibo B001-..."
+                            value={busqueda}
+                            onChange={(e) => setBusqueda(e.target.value)}
+                            aria-label="Buscar recibo o pedido por nombre en caja"
+                        />
+                        {busqueda && (
+                            <button
+                                type="button"
+                                className="caja-search-clear"
+                                onClick={() => setBusqueda("")}
+                                aria-label="Limpiar búsqueda"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                    {busquedaNorm && (
+                        <span className="caja-search-count">
+                            {pedidosFiltrados.length}{" "}
+                            {pedidosFiltrados.length === 1 ? "recibo encontrado" : "recibos encontrados"}
+                        </span>
+                    )}
+                </div>
+
+                <div className="category-pills" style={{ marginBottom: 0 }}>
+                    {FILTROS_CAJA.map((f) => (
+                        <button
+                            key={f.value}
+                            type="button"
+                            className={`pill ${!busquedaNorm && filtro === f.value ? "active" : ""}`}
+                            onClick={() => {
+                                setBusqueda("");
+                                setFiltro(f.value);
+                            }}
+                        >
+                            {f.label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
             <div className="kpi-grid">
                 <div className="kpi-card">
                     <span className="kpi-label">
@@ -334,75 +437,6 @@ export default function VistaCaja() {
                 </div>
             </div>
 
-            <div className="card" style={{ marginBottom: "1.25rem" }}>
-                <div className="section-header">
-                    <div>
-                        <h2>Caja Principal · Cobro Efectivo y Boletas</h2>
-                        <p className="mesa-meta">
-                            Busca pedidos o boletas por nombre, DNI o mesa y calcula el vuelto al instante con billetes reales.
-                        </p>
-                    </div>
-                    <div className="toolbar-actions">
-                        <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            disabled={cargando}
-                            onClick={() => cargarPedidos(false)}
-                        >
-                            <RefreshCw size={14} className={cargando ? "spin-icon" : ""} />
-                            <span>{cargando ? "Actualizando..." : "Actualizar"}</span>
-                        </button>
-                    </div>
-                </div>
-
-                {/* Buscador dinámico de clientes, DNI, mesa o boleta */}
-                <div className="caja-search-row">
-                    <div className="caja-search-wrap">
-                        <Search size={16} className="caja-search-icon" aria-hidden="true" />
-                        <input
-                            className="input caja-search-input"
-                            type="search"
-                            placeholder="Buscar cliente (ej. Yerson), DNI, mesa o # boleta B001-..."
-                            value={busqueda}
-                            onChange={(e) => setBusqueda(e.target.value)}
-                            aria-label="Buscar pedido o boleta en caja"
-                        />
-                        {busqueda && (
-                            <button
-                                type="button"
-                                className="caja-search-clear"
-                                onClick={() => setBusqueda("")}
-                                aria-label="Limpiar búsqueda"
-                            >
-                                <X size={14} />
-                            </button>
-                        )}
-                    </div>
-                    {busquedaNorm && (
-                        <span className="caja-search-count">
-                            {pedidosFiltrados.length}{" "}
-                            {pedidosFiltrados.length === 1 ? "resultado" : "resultados"} en todos los pedidos
-                        </span>
-                    )}
-                </div>
-
-                <div className="category-pills" style={{ marginBottom: 0 }}>
-                    {FILTROS_CAJA.map((f) => (
-                        <button
-                            key={f.value}
-                            type="button"
-                            className={`pill ${!busquedaNorm && filtro === f.value ? "active" : ""}`}
-                            onClick={() => {
-                                setBusqueda("");
-                                setFiltro(f.value);
-                            }}
-                        >
-                            {f.label}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
             {feedback && (
                 <div className={`alert alert-${feedback.type}`}>
                     <span>{feedback.message}</span>
@@ -421,10 +455,166 @@ export default function VistaCaja() {
             ) : pedidosFiltrados.length === 0 ? (
                 <div className="card empty-state">
                     {busquedaNorm
-                        ? `No se encontraron pedidos ni boletas para "${busqueda}".`
+                        ? `No se encontraron recibos ni pedidos para "${busqueda}".`
                         : filtro === "efectivo_pendiente"
                         ? "No hay pedidos en efectivo pendientes de cobro en Caja."
                         : "No hay pedidos en esta vista de caja."}
+                </div>
+            ) : modoVista === "tabla" ? (
+                <div className="card caja-table-card">
+                    <div className="caja-table-scroll">
+                        <table className="caja-table">
+                            <thead>
+                                <tr>
+                                    <th>Recibo / Hora</th>
+                                    <th>Cliente y DNI</th>
+                                    <th>Mesa</th>
+                                    <th>Detalle</th>
+                                    <th>Total</th>
+                                    <th>Estado</th>
+                                    <th style={{ textAlign: "right" }}>Acción rápida</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {pedidosFiltrados.map((pedido) => {
+                                    const ocupado = actualizandoId === pedido.id;
+                                    const pendienteEfectivo = pedido.estado === "pendiente_caja";
+                                    const pendienteYape = pedido.estado === "pendiente";
+                                    const yaPagado =
+                                        pedido.estado !== "cancelado" &&
+                                        (Boolean(pedido.pagado) ||
+                                            ESTADOS_PAGADOS.has(pedido.estado));
+                                    const esEfectivo = pedido.metodo_pago === "efectivo";
+                                    const serieBoleta = `B001-${String(pedido.id).padStart(6, "0")}`;
+                                    const resumenPlatos = (pedido.items || [])
+                                        .map(
+                                            (it) =>
+                                                `${it.cantidad}x ${
+                                                    mapaPlatos.get(Number(it.plato_id)) ||
+                                                    `#${it.plato_id}`
+                                                }`
+                                        )
+                                        .join(", ");
+
+                                    return (
+                                        <tr key={pedido.id}>
+                                            <td>
+                                                <div className="caja-td-main">#{pedido.id}</div>
+                                                <div className="caja-td-sub">
+                                                    {serieBoleta} · {formatearHora(pedido.creado_en)}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div className="caja-td-main">
+                                                    {pedido.cliente_nombre || "Sin nombre"}
+                                                </div>
+                                                <div className="caja-td-sub">
+                                                    {pedido.cliente_dni
+                                                        ? `DNI ${pedido.cliente_dni}`
+                                                        : "Sin DNI"}{" "}
+                                                    · {esEfectivo ? "Efectivo" : "Yape"}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span className="caja-td-main">
+                                                    {pedido.numero_mesa}
+                                                </span>
+                                            </td>
+                                            <td className="caja-td-items" title={resumenPlatos}>
+                                                {resumenPlatos || "—"}
+                                            </td>
+                                            <td>
+                                                <strong className="caja-td-total">
+                                                    {formatearPrecio(pedido.total)}
+                                                </strong>
+                                            </td>
+                                            <td>
+                                                <span className={`badge badge-${pedido.estado}`}>
+                                                    {ESTADO_LABELS[pedido.estado] || pedido.estado}
+                                                </span>
+                                            </td>
+                                            <td className="caja-td-actions">
+                                                {pendienteEfectivo && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-amber btn-sm"
+                                                            disabled={ocupado}
+                                                            onClick={() => abrirModalCobro(pedido)}
+                                                        >
+                                                            <Calculator size={14} />
+                                                            <span>Cobrar</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-secondary btn-sm"
+                                                            disabled={ocupado}
+                                                            onClick={() => anularPedido(pedido)}
+                                                        >
+                                                            Anular
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {pendienteYape && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-yape btn-sm"
+                                                            disabled={ocupado}
+                                                            onClick={() =>
+                                                                confirmarCobro(pedido, true)
+                                                            }
+                                                        >
+                                                            <CheckCircle2 size={14} />
+                                                            <span>Confirmar Yape</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-secondary btn-sm"
+                                                            disabled={ocupado}
+                                                            onClick={() => anularPedido(pedido)}
+                                                        >
+                                                            Anular
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {yaPagado && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-dark btn-sm"
+                                                            onClick={() =>
+                                                                setBoletaState({
+                                                                    pedido,
+                                                                    autoPrint: false,
+                                                                })
+                                                            }
+                                                        >
+                                                            <ReceiptText size={14} />
+                                                            <span>Ver Recibo</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-secondary btn-sm"
+                                                            title="Imprimir ticket térmico"
+                                                            onClick={() =>
+                                                                setBoletaState({
+                                                                    pedido,
+                                                                    autoPrint: true,
+                                                                })
+                                                            }
+                                                        >
+                                                            <Printer size={14} />
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             ) : (
                 <div className="orders-grid">
