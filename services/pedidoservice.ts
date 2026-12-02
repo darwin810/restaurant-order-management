@@ -126,6 +126,51 @@ export async function crearPedido(
     }
 }
 
+export async function listarPedidos(estado?: EstadoPedido) {
+    const params: string[] = [];
+    const whereClause = estado ? "WHERE p.estado = $1" : "";
+    if (estado) {
+        params.push(estado);
+    }
+
+    const result = await pool.query(
+        `
+        SELECT
+            p.id,
+            p.mesa_id,
+            m.numero_mesa,
+            m.codigo_qr,
+            p.estado,
+            p.total,
+            p.notas,
+            p.creado_en,
+            COALESCE(
+                JSON_AGG(
+                    JSON_BUILD_OBJECT(
+                        'id', d.id,
+                        'pedido_id', d.pedido_id,
+                        'plato_id', d.plato_id,
+                        'cantidad', d.cantidad,
+                        'precio_unitario', d.precio_unitario,
+                        'subtotal', d.subtotal,
+                        'observaciones', d.observaciones
+                    )
+                    ORDER BY d.id ASC
+                ) FILTER (WHERE d.id IS NOT NULL),
+                '[]'::json
+            ) AS items
+        FROM pedidos p
+        INNER JOIN mesas m ON m.id = p.mesa_id
+        LEFT JOIN detalle_pedidos d ON d.pedido_id = p.id
+        ${whereClause}
+        GROUP BY p.id, p.mesa_id, m.numero_mesa, m.codigo_qr, p.estado, p.total, p.notas, p.creado_en
+        ORDER BY p.id ASC
+        `,
+        params
+    );
+    return result.rows;
+}
+
 export async function listarPedidosPorMesa(mesaId: number) {
     const result = await pool.query(
         `

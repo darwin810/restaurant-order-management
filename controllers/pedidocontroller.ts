@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import {
     crearPedido,
+    listarPedidos,
     listarPedidosPorMesa,
     actualizarEstadoPedido,
     ESTADOS_PEDIDO_VALIDOS,
@@ -108,6 +109,29 @@ export async function postPedido(req: Request, res: Response) {
         }
         console.error("Error al crear pedido:", error);
         return res.status(500).json({ error: "Error al registrar el pedido" });
+    }
+}
+
+export async function getPedidos(req: Request, res: Response) {
+    try {
+        const estadoParam = req.query.estado;
+        let estadoFiltro: EstadoPedido | undefined;
+
+        if (estadoParam !== undefined) {
+            const estado = typeof estadoParam === "string" ? estadoParam.trim() : "";
+            if (!ESTADOS_PEDIDO_VALIDOS.includes(estado as EstadoPedido)) {
+                return res.status(400).json({
+                    error: `Estado inválido. Usa: ${ESTADOS_PEDIDO_VALIDOS.join(", ")}`,
+                });
+            }
+            estadoFiltro = estado as EstadoPedido;
+        }
+
+        const pedidos = await listarPedidos(estadoFiltro);
+        return res.status(200).json(pedidos);
+    } catch (error) {
+        console.error("Error al listar pedidos:", error);
+        return res.status(500).json({ error: "Error al obtener los pedidos" });
     }
 }
 
