@@ -5,7 +5,10 @@
   "main": "server.ts",
   "scripts": {
     "dev": "nodemon -e ts,json --exec tsx server.ts",
-    "start": "tsx server.ts"
+    "start": "tsx server.ts",
+    "dev:front": "vite",
+    "build:front": "vite build",
+    "dev:ia": ".\\ia\\venv\\Scripts\\uvicorn.exe main:app --app-dir ia --host 127.0.0.1 --port 8000"
   },
   "keywords": [],
   "author": "yerson darwin",
@@ -13,21 +16,28 @@
   "type": "commonjs",
   "dependencies": {
     "argon2": "^0.45.2",
+    "cloudinary": "^2.11.0",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "lucide-react": "^1.85.0",
+    "multer": "^2.5.0",
     "next": "^16.4.6",
     "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
     "nodemon": "^3.1.14",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
   }
 }

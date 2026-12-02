@@ -148,6 +148,18 @@ export async function cambiarDisponibilidadProducto(id: number, disponible: bool
 
     return resultado.rows[0];
 }
+
+export async function actualizarImagenProducto(id: number, imagenUrl: string) {
+    const resultado = await pool.query(
+        `UPDATE productos
+         SET imagen_url = $1
+         WHERE id = $2
+         RETURNING *`,
+        [imagenUrl, id]
+    );
+
+    return resultado.rows[0] ?? null;
+}
 export interface NuevoIngrediente {
     nombre: string;
     es_alergeno?: boolean | null;
@@ -193,6 +205,7 @@ export async function obtenerMenuCompletoIA() {
             p.nombre,
             p.descripcion,
             p.precio,
+            p.imagen_url,
             COALESCE(
                 JSON_AGG(
                     JSON_BUILD_OBJECT(
@@ -208,7 +221,7 @@ export async function obtenerMenuCompletoIA() {
         LEFT JOIN producto_ingredientes pi ON p.id = pi.producto_id
         LEFT JOIN ingredientes i ON pi.ingrediente_id = i.id
         WHERE p.disponible = TRUE AND c.activo = TRUE
-        GROUP BY p.id, c.nombre, p.nombre, p.descripcion, p.precio
+        GROUP BY p.id, c.nombre, p.nombre, p.descripcion, p.precio, p.imagen_url
         ORDER BY c.nombre ASC, p.nombre ASC
     `);
     return resultado.rows;

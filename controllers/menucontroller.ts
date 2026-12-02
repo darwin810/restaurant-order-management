@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
+import { subirImagenACloudinary } from "../config/cloudinary";
 import {
-    listarMenu, registrarCategoria, listarCategorias, editarCategoria, actualizarEstadoCategoria, registrarProducto, listarProductosAdmin, editarProducto, actualizarDisponibilidadProducto, registrarIngrediente, listarIngredientes, vincularIngredienteProducto, listarIngredientesProducto, listarMenuCompletoIA
+    listarMenu, registrarCategoria, listarCategorias, editarCategoria, actualizarEstadoCategoria, registrarProducto, listarProductosAdmin, editarProducto, actualizarDisponibilidadProducto, actualizarImagenDeProducto, registrarIngrediente, listarIngredientes, vincularIngredienteProducto, listarIngredientesProducto, listarMenuCompletoIA
 } from "../services/menuservice";
 
 export async function getMenu(req: Request, res: Response) {
@@ -386,5 +387,54 @@ export async function getMenuIA(req: Request, res: Response) {
     } catch (error) {
         console.error("Error al obtener menú para IA:", error);
         res.status(500).json({ mensaje: "Error al obtener menú para IA" });
+    }
+}
+
+export async function postSubirImagenMenu(req: Request, res: Response) {
+    try {
+        if (!req.file) {
+            res.status(400).json({ error: "Debes adjuntar un archivo de imagen en el campo 'imagen'" });
+            return;
+        }
+
+        const resultado = await subirImagenACloudinary(req.file.buffer);
+        res.status(201).json(resultado);
+    } catch (error) {
+        console.error("Error al subir imagen a Cloudinary:", error);
+        res.status(500).json({ error: "Error al subir la imagen a Cloudinary" });
+    }
+}
+
+export async function patchImagenProducto(req: Request, res: Response) {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+            res.status(400).json({ error: "El ID del producto no es válido" });
+            return;
+        }
+
+        let imagenUrl = "";
+        if (req.file) {
+            const subido = await subirImagenACloudinary(req.file.buffer);
+            imagenUrl = subido.imagen_url;
+        } else if (typeof req.body?.imagen_url === "string" && req.body.imagen_url.trim()) {
+            imagenUrl = req.body.imagen_url.trim();
+        } else {
+            res.status(400).json({
+                error: "Debes enviar un archivo en el campo 'imagen' o una 'imagen_url' válida",
+            });
+            return;
+        }
+
+        const producto = await actualizarImagenDeProducto(id, imagenUrl);
+        if (!producto) {
+            res.status(404).json({ error: "Producto no encontrado" });
+            return;
+        }
+
+        res.status(200).json(producto);
+    } catch (error) {
+        console.error("Error al actualizar imagen del producto:", error);
+        res.status(500).json({ error: "Error al actualizar la imagen del producto" });
     }
 }

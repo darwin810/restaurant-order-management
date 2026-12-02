@@ -1,0 +1,709 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+    BellRing,
+    CheckCheck,
+    CheckCircle2,
+    ChefHat,
+    Clock,
+    ExternalLink,
+    Flame,
+    QrCode,
+    RefreshCw,
+    User,
+    Users,
+    Utensils,
+    X,
+} from "lucide-react";
+import {
+    actualizarEstadoMesa,
+    actualizarEstadoPedido,
+    obtenerMenu,
+    obtenerMesas,
+    obtenerPedidos,
+} from "../services/api";
+import MesaQRCard from "./MesaQRCard";
+
+const DEFAULT_LAN_ORIGIN = "http://192.168.1.15:5173";
+
+const ESTADOS_MESA = [
+    { value: "libre", label: "Libre", desc: "Lista para clientes", Icon: CheckCircle2 },
+    { value: "ocupada", label: "Ocupada", desc: "Comensales en mesa", Icon: Users },
+    { value: "reservada", label: "Reservada", desc: "Apartada", Icon: Clock },
+];
+
+const ESTADO_PEDIDO_META = {
+    pagado: { label: "En cola de cocina", paso: 1 },
+    en_preparacion: { label: "Preparando en cocina", paso: 2 },
+    listo: { label: "Listo en pase", paso: 3 },
+};
+
+function formatearPrecio(valor) {
+    return `S/ ${(Number(valor) || 0).toFixed(2)}`;
+}
+
+function tiempoTranscurrido(fechaIso) {
+    if (!fechaIso) return "";
+    const fecha = new Date(fechaIso);
+    if (Number.isNaN(fecha.getTime())) return "";
+    const diffMin = Math.max(0, Math.floor((Date.now() - fecha.getTime()) / 60000));
+    if (diffMin < 1) return "Ahora";
+    if (diffMin < 60) return `Hace ${diffMin} min`;
+    const hrs = Math.floor(diffMin / 60);
+    return `Hace ${hrs} h`;
+}
+
+export default function VistaMesero({ onAbrirMesaCliente }) {
+    const [tabMovil, setTabMovil] = useState("entregas");
+    const [mesas, setMesas] = useState([]);
+    const [pedidos, setPedidos] = useState([]);
+    const [menu, setMenu] = useState([]);
+    const [cargando, setCargando] = useState(true);
+    const [autoSync, setAutoSync] = useState(true);
+    const [ocupadoId, setOcupadoId] = useState("");
+    const [mesaSeleccionada, setMesaSeleccionada] = useState(null);
+    const [mostrarQrEnSheet, setMostrarQrEnSheet] = useState(false);
+    const [feedback, setFeedback] = useState(null);
+
+    const baseUrlQr =
+        window.location.origin.includes("localhost") ||
+        window.location.origin.includes("127.0.0.1")
+            ? DEFAULT_LAN_ORIGIN
+            : window.location.origin;
+
+    const mapaPlatos = useMemo(() => {
+        const m = new Map();
+        for (const p of menu) m.set(Number(p.id), p.nombre);
+        return m;
+    }, [menu]);
+
+    const cargarTodo = useCallback(async (silencioso = false) => {
+        if (!silencioso) setCargando(true);
+        try {
+            const [listaMesas, listaPedidos, listaMenu] = await Promise.all([
+                obtenerMesas(),
+                obtenerPedidos(),
+                obtenerMenu().catch(() => []),
+            ]);
+            setMesas(listaMesas);
+            setPedidos(listaPedidos);
+            setMenu(listaMenu);
+            setMesaSeleccionada((actual) =>
+                actual ? listaMesas.find((m) => m.id === actual.id) || null : null
+            );
+        } catch (err) {
+            if (!silencioso) {
+                setFeedback({ type: "error", message: err.message });
+            }
+        } finally {
+            if (!silencioso) setCargando(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        cargarTodo(false);
+    }, [cargarTodo]);
+
+    useEffect(() => {
+        if (!autoSync) return undefined;
+        const timer = window.setInterval(() => {
+            cargarTodo(true);
+        }, 8000);
+        return () => window.clearInterval(timer);
+    }, [autoSync, cargarTodo]);
+
+    // Pedidos pagados que el mesero debe monitorear/entregar (listos primero)
+    const pedidosActivos = useMemo(() => {
+        const prioridad = { listo: 0, en_preparacion: 1, pagado: 2 };
+        return pedidos
+            .filter((p) => ["listo", "en_preparacion", "pagado"].includes(p.estado))
+            .sort((a, b) => (prioridad[a.estado] ?? 9) - (prioridad[b.estado] ?? 9));
+    }, [pedidos]);
+
+    const pedidosListos = useMemo(
+        () => pedidosActivos.filter((p) => p.estado === "listo"),
+        [pedidosActivos]
+    );
+
+    const pedidosEnCocina = useMemo(
+        () => pedidosActivos.filter((p) => p.estado !== "listo"),
+        [pedidosActivos]
+    );
+
+    const conteoPedidosPorMesa = useMemo(() => {
+        const map = new Map();
+        for (const p of pedidosActivos) {
+            const curr = map.get(p.mesa_id) || { total: 0, listos: 0 };
+            curr.total += 1;
+            if (p.estado === "listo") curr.listos += 1;
+            map.set(p.mesa_id, curr);
+        }
+        return map;
+    }, [pedidosActivos]);
+
+    const mesasLibresCount = useMemo(
+        () => mesas.filter((m) => m.estado === "libre").length,
+        [mesas]
+    );
+
+    const cambiarEstadoMesa = async (mesa, nuevoEstado) => {
+        setOcupadoId(`mesa-${mesa.id}`);
+        setFeedback(null);
+        try {
+            await actualizarEstadoMesa(mesa.id, nuevoEstado);
+            setFeedback({
+                type: "success",
+                message: `${mesa.numero_mesa} actualizada a "${nuevoEstado}".`,
+            });
+            await cargarTodo(false);
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setOcupadoId("");
+        }
+    };
+
+    const marcarEntregado = async (pedido) => {
+        setOcupadoId(`pedido-${pedido.id}`);
+        setFeedback(null);
+        try {
+            await actualizarEstadoPedido(pedido.id, "entregado");
+            setFeedback({
+                type: "success",
+                message: `Pedido #${pedido.id} entregado en ${pedido.numero_mesa}.`,
+            });
+            await cargarTodo(false);
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setOcupadoId("");
+        }
+    };
+
+    const abrirMesaSheet = (mesa) => {
+        setMesaSeleccionada(mesa);
+        setMostrarQrEnSheet(false);
+    };
+
+    const pedidosDeMesaSeleccionada = useMemo(() => {
+        if (!mesaSeleccionada) return [];
+        return pedidosActivos.filter((p) => p.mesa_id === mesaSeleccionada.id);
+    }, [mesaSeleccionada, pedidosActivos]);
+
+    return (
+        <div className="mesero-page">
+            {/* Hero móvil de mando para el Mesero */}
+            <section className="mesero-hero">
+                <div className="mesero-hero-top">
+                    <div>
+                        <button
+                            type="button"
+                            className={`live-pill ${autoSync ? "active" : ""}`}
+                            onClick={() => setAutoSync((v) => !v)}
+                            title="Activar/desactivar actualización automática cada 8s"
+                        >
+                            <span className="live-dot" />
+                            <span>{autoSync ? "Salón en vivo · 8s" : "Auto-sync pausado"}</span>
+                        </button>
+                        <h2 className="mesero-hero-title">Control de Salón</h2>
+                    </div>
+
+                    <button
+                        type="button"
+                        className="mesero-refresh-btn"
+                        disabled={cargando}
+                        onClick={() => cargarTodo(false)}
+                        aria-label="Actualizar salón y pedidos"
+                    >
+                        <RefreshCw size={18} className={cargando ? "spin-icon" : ""} />
+                    </button>
+                </div>
+
+                <div className="mesero-stats-row">
+                    <button
+                        type="button"
+                        className={`mesero-stat-pill ${pedidosListos.length > 0 ? "stat-urgent" : ""}`}
+                        onClick={() => setTabMovil("entregas")}
+                    >
+                        <BellRing size={16} />
+                        <div>
+                            <strong>{pedidosListos.length}</strong>
+                            <span>Listos</span>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        className="mesero-stat-pill"
+                        onClick={() => setTabMovil("entregas")}
+                    >
+                        <ChefHat size={16} />
+                        <div>
+                            <strong>{pedidosEnCocina.length}</strong>
+                            <span>En cocina</span>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        className="mesero-stat-pill"
+                        onClick={() => setTabMovil("mesas")}
+                    >
+                        <Utensils size={16} />
+                        <div>
+                            <strong>{mesasLibresCount}</strong>
+                            <span>Libres</span>
+                        </div>
+                    </button>
+                </div>
+            </section>
+
+            {/* Selector segmentado para pulgar en teléfono */}
+            <div className="mesero-segmented" role="tablist" aria-label="Secciones de mesero">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tabMovil === "entregas"}
+                    className={`mesero-seg-btn ${tabMovil === "entregas" ? "active" : ""}`}
+                    onClick={() => setTabMovil("entregas")}
+                >
+                    <BellRing size={16} />
+                    <span>Entregas</span>
+                    {pedidosListos.length > 0 && (
+                        <span className="seg-badge seg-badge-ready">
+                            {pedidosListos.length}
+                        </span>
+                    )}
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tabMovil === "mesas"}
+                    className={`mesero-seg-btn ${tabMovil === "mesas" ? "active" : ""}`}
+                    onClick={() => setTabMovil("mesas")}
+                >
+                    <Utensils size={16} />
+                    <span>Mesas</span>
+                    <span className="seg-badge">{mesas.length}</span>
+                </button>
+            </div>
+
+            {feedback && (
+                <div className={`alert alert-${feedback.type}`}>
+                    <span>{feedback.message}</span>
+                    <button
+                        type="button"
+                        className="btn btn-sm btn-secondary"
+                        onClick={() => setFeedback(null)}
+                    >
+                        <X size={14} />
+                        <span>Cerrar</span>
+                    </button>
+                </div>
+            )}
+
+            {/* Layout responsive: 2 columnas en escritorio, pestaña activa en teléfono */}
+            <div className="mesero-layout">
+                {/* Columna 1: Entregas (Listos en pase + En cocina) */}
+                <section
+                    className={`mesero-col ${
+                        tabMovil === "entregas" ? "mesero-col-active" : "mesero-col-hidden-mobile"
+                    }`}
+                >
+                    <div className="mesero-section-label">
+                        <span>LISTOS PARA LLEVAR A MESA ({pedidosListos.length})</span>
+                    </div>
+
+                    {pedidosListos.length === 0 ? (
+                        <div className="mesero-empty-card">
+                            <CheckCircle2 size={24} />
+                            <p>Todo despejado en pase</p>
+                            <span>Cuando cocina marque un pedido como listo aparecerá aquí.</span>
+                        </div>
+                    ) : (
+                        <div className="mesero-tickets">
+                            {pedidosListos.map((pedido) => {
+                                const ocupado = ocupadoId === `pedido-${pedido.id}`;
+                                return (
+                                    <article
+                                        key={pedido.id}
+                                        className="mesero-ticket ticket-ready"
+                                    >
+                                        <div className="ticket-top">
+                                            <div>
+                                                <div className="ticket-mesa-big">
+                                                    {pedido.numero_mesa}
+                                                </div>
+                                                <div className="ticket-sub-row">
+                                                    <span>Pedido #{pedido.id}</span>
+                                                    {pedido.cliente_nombre && (
+                                                        <span className="ticket-client-tag">
+                                                            <User size={12} />
+                                                            <span>{pedido.cliente_nombre}</span>
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="ticket-right-meta">
+                                                <span className="ready-pulse-badge">
+                                                    <BellRing size={12} />
+                                                    <span>Listo</span>
+                                                </span>
+                                                <span className="ticket-time">
+                                                    <Clock size={11} />
+                                                    <span>{tiempoTranscurrido(pedido.creado_en)}</span>
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <ul className="ticket-items">
+                                            {(pedido.items || []).map((item) => (
+                                                <li key={item.id} className="ticket-item-line">
+                                                    <span className="ticket-qty">
+                                                        {item.cantidad}x
+                                                    </span>
+                                                    <div className="ticket-item-text">
+                                                        <strong>
+                                                            {mapaPlatos.get(Number(item.plato_id)) ||
+                                                                `Plato #${item.plato_id}`}
+                                                        </strong>
+                                                        {item.observaciones && (
+                                                            <span className="ticket-obs">
+                                                                {item.observaciones}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </li>
+                                            ))}
+                                        </ul>
+
+                                        {pedido.notas && (
+                                            <div className="order-note-box">
+                                                <strong>Nota:</strong> {pedido.notas}
+                                            </div>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            className="btn btn-deliver btn-full"
+                                            disabled={ocupado}
+                                            onClick={() => marcarEntregado(pedido)}
+                                        >
+                                            <CheckCheck size={18} />
+                                            <span>
+                                                {ocupado
+                                                    ? "Confirmando entrega..."
+                                                    : `Entregar en ${pedido.numero_mesa}`}
+                                            </span>
+                                        </button>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    {/* En camino (Cocina preparando) */}
+                    {pedidosEnCocina.length > 0 && (
+                        <>
+                            <div
+                                className="mesero-section-label"
+                                style={{ marginTop: "1.25rem" }}
+                            >
+                                <span>EN COCINA ({pedidosEnCocina.length})</span>
+                            </div>
+
+                            <div className="mesero-tickets">
+                                {pedidosEnCocina.map((pedido) => {
+                                    const meta =
+                                        ESTADO_PEDIDO_META[pedido.estado] || {
+                                            label: pedido.estado,
+                                            paso: 1,
+                                        };
+                                    const ocupado = ocupadoId === `pedido-${pedido.id}`;
+
+                                    return (
+                                        <article
+                                            key={pedido.id}
+                                            className="mesero-ticket ticket-cooking"
+                                        >
+                                            <div className="ticket-top">
+                                                <div>
+                                                    <div className="ticket-mesa-mid">
+                                                        {pedido.numero_mesa} · #{pedido.id}
+                                                    </div>
+                                                    {pedido.cliente_nombre && (
+                                                        <div className="ticket-client-tag">
+                                                            <User size={12} />
+                                                            <span>{pedido.cliente_nombre}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <span className={`badge badge-${pedido.estado}`}>
+                                                    <Flame size={11} />
+                                                    <span>{meta.label}</span>
+                                                </span>
+                                            </div>
+
+                                            <div className="cook-progress" aria-hidden="true">
+                                                <span className="cook-step done" />
+                                                <span
+                                                    className={`cook-step ${
+                                                        meta.paso >= 2 ? "done" : ""
+                                                    }`}
+                                                />
+                                                <span
+                                                    className={`cook-step ${
+                                                        meta.paso >= 3 ? "done" : ""
+                                                    }`}
+                                                />
+                                            </div>
+
+                                            <ul className="ticket-items">
+                                                {(pedido.items || []).map((item) => (
+                                                    <li key={item.id} className="ticket-item-line">
+                                                        <span className="ticket-qty">
+                                                            {item.cantidad}x
+                                                        </span>
+                                                        <div className="ticket-item-text">
+                                                            <span>
+                                                                {mapaPlatos.get(
+                                                                    Number(item.plato_id)
+                                                                ) || `Plato #${item.plato_id}`}
+                                                            </span>
+                                                        </div>
+                                                    </li>
+                                                ))}
+                                            </ul>
+
+                                            <div className="ticket-cooking-footer">
+                                                <span className="ticket-time">
+                                                    <Clock size={12} />
+                                                    <span>{tiempoTranscurrido(pedido.creado_en)}</span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-secondary btn-sm"
+                                                    disabled={ocupado}
+                                                    onClick={() => marcarEntregado(pedido)}
+                                                >
+                                                    <CheckCheck size={14} />
+                                                    <span>Entregar</span>
+                                                </button>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
+                </section>
+
+                {/* Columna 2: Mapa táctil de mesas (2x2 en teléfono) */}
+                <section
+                    className={`mesero-col ${
+                        tabMovil === "mesas" ? "mesero-col-active" : "mesero-col-hidden-mobile"
+                    }`}
+                >
+                    <div className="mesero-section-label">
+                        <span>MAPA DE MESAS · TOCA UNA MESA ({mesas.length})</span>
+                    </div>
+
+                    {cargando && mesas.length === 0 ? (
+                        <div className="card empty-state">Cargando mesas...</div>
+                    ) : mesas.length === 0 ? (
+                        <div className="card empty-state">No hay mesas registradas.</div>
+                    ) : (
+                        <div className="floor-map-grid">
+                            {mesas.map((mesa) => {
+                                const infoPedidos = conteoPedidosPorMesa.get(mesa.id) || {
+                                    total: 0,
+                                    listos: 0,
+                                };
+                                return (
+                                    <button
+                                        key={mesa.id}
+                                        type="button"
+                                        className={`floor-tile floor-${mesa.estado} ${
+                                            infoPedidos.listos > 0 ? "floor-has-ready" : ""
+                                        }`}
+                                        onClick={() => abrirMesaSheet(mesa)}
+                                    >
+                                        <div className="floor-tile-head">
+                                            <span className="floor-mesa-num">M{mesa.id}</span>
+                                            <span className={`badge badge-${mesa.estado}`}>
+                                                {mesa.estado}
+                                            </span>
+                                        </div>
+
+                                        <div className="floor-tile-title">{mesa.numero_mesa}</div>
+
+                                        <div className="floor-tile-meta">
+                                            <Users size={13} />
+                                            <span>{mesa.capacidad} pers.</span>
+                                        </div>
+
+                                        {infoPedidos.listos > 0 ? (
+                                            <div className="floor-alert-chip ready">
+                                                <BellRing size={12} />
+                                                <span>
+                                                    {infoPedidos.listos}{" "}
+                                                    {infoPedidos.listos === 1 ? "listo" : "listos"}
+                                                </span>
+                                            </div>
+                                        ) : infoPedidos.total > 0 ? (
+                                            <div className="floor-alert-chip cooking">
+                                                <ChefHat size={12} />
+                                                <span>{infoPedidos.total} en cocina</span>
+                                            </div>
+                                        ) : (
+                                            <div className="floor-alert-chip idle">
+                                                <QrCode size={12} />
+                                                <span>{mesa.codigo_qr}</span>
+                                            </div>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+            </div>
+
+            {/* Bottom Sheet interactivo al tocar una mesa */}
+            {mesaSeleccionada && (
+                <div
+                    className="cart-sheet-backdrop"
+                    onClick={() => setMesaSeleccionada(null)}
+                >
+                    <div
+                        className="cart-sheet mesero-sheet"
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`Opciones de ${mesaSeleccionada.numero_mesa}`}
+                    >
+                        <div className="cart-sheet-handle" />
+
+                        <div className="section-header" style={{ marginBottom: "0.4rem" }}>
+                            <div>
+                                <h2>{mesaSeleccionada.numero_mesa}</h2>
+                                <p className="mesa-meta">
+                                    {mesaSeleccionada.codigo_qr} · {mesaSeleccionada.capacidad} personas
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setMesaSeleccionada(null)}
+                            >
+                                <X size={15} />
+                                <span>Cerrar</span>
+                            </button>
+                        </div>
+
+                        {mostrarQrEnSheet ? (
+                            <div>
+                                <MesaQRCard
+                                    mesa={mesaSeleccionada}
+                                    baseUrl={baseUrlQr}
+                                    onAbrirMesa={(qr) => {
+                                        setMesaSeleccionada(null);
+                                        onAbrirMesaCliente?.(qr);
+                                    }}
+                                />
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm btn-full"
+                                    style={{ marginTop: "0.75rem" }}
+                                    onClick={() => setMostrarQrEnSheet(false)}
+                                >
+                                    Volver a controles de mesa
+                                </button>
+                            </div>
+                        ) : (
+                            <>
+                                <div className="sheet-label">Estado de la mesa</div>
+                                <div className="sheet-state-grid">
+                                    {ESTADOS_MESA.map(({ value, label, desc, Icon }) => {
+                                        const activo = mesaSeleccionada.estado === value;
+                                        const ocupado =
+                                            ocupadoId === `mesa-${mesaSeleccionada.id}`;
+                                        return (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                className={`sheet-state-card state-opt-${value} ${
+                                                    activo ? "active" : ""
+                                                }`}
+                                                disabled={ocupado || activo}
+                                                onClick={() =>
+                                                    cambiarEstadoMesa(mesaSeleccionada, value)
+                                                }
+                                            >
+                                                <Icon size={20} />
+                                                <strong>{label}</strong>
+                                                <span>{desc}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {pedidosDeMesaSeleccionada.length > 0 && (
+                                    <div className="sheet-orders-box">
+                                        <div className="sheet-label">
+                                            Pedidos activos en esta mesa (
+                                            {pedidosDeMesaSeleccionada.length})
+                                        </div>
+                                        {pedidosDeMesaSeleccionada.map((p) => (
+                                            <div key={p.id} className="sheet-order-mini">
+                                                <div>
+                                                    <strong>
+                                                        #{p.id}
+                                                        {p.cliente_nombre
+                                                            ? ` · ${p.cliente_nombre}`
+                                                            : ""}
+                                                    </strong>
+                                                    <span className="mesa-meta">
+                                                        {" "}
+                                                        · {formatearPrecio(p.total)}
+                                                    </span>
+                                                </div>
+                                                <span className={`badge badge-${p.estado}`}>
+                                                    {ESTADO_PEDIDO_META[p.estado]?.label ||
+                                                        p.estado}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <div className="sheet-actions-grid">
+                                    <button
+                                        type="button"
+                                        className="btn btn-dark btn-sm"
+                                        onClick={() => setMostrarQrEnSheet(true)}
+                                    >
+                                        <QrCode size={16} />
+                                        <span>Mostrar QR</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-amber btn-sm"
+                                        onClick={() => {
+                                            const qr = mesaSeleccionada.codigo_qr;
+                                            setMesaSeleccionada(null);
+                                            onAbrirMesaCliente?.(qr);
+                                        }}
+                                    >
+                                        <ExternalLink size={16} />
+                                        <span>Tomar pedido</span>
+                                    </button>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

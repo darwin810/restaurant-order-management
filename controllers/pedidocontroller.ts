@@ -15,6 +15,8 @@ export async function postPedido(req: Request, res: Response) {
         const mesaId = Number(req.body?.mesa_id);
         const rawItems = req.body?.items;
         const notas = req.body?.notas;
+        const clienteNombre = req.body?.cliente_nombre;
+        const clienteDni = req.body?.cliente_dni;
 
         if (!Number.isInteger(mesaId) || mesaId <= 0) {
             return res.status(400).json({
@@ -32,6 +34,41 @@ export async function postPedido(req: Request, res: Response) {
             return res.status(400).json({
                 error: "notas debe ser un texto",
             });
+        }
+
+        if (
+            clienteNombre !== undefined &&
+            clienteNombre !== null &&
+            typeof clienteNombre !== "string"
+        ) {
+            return res.status(400).json({
+                error: "cliente_nombre debe ser un texto",
+            });
+        }
+
+        if (typeof clienteNombre === "string" && clienteNombre.trim().length > 100) {
+            return res.status(400).json({
+                error: "cliente_nombre no puede superar los 100 caracteres",
+            });
+        }
+
+        if (
+            clienteDni !== undefined &&
+            clienteDni !== null &&
+            typeof clienteDni !== "string"
+        ) {
+            return res.status(400).json({
+                error: "cliente_dni debe ser un texto numérico",
+            });
+        }
+
+        if (typeof clienteDni === "string" && clienteDni.trim() !== "") {
+            const dniTrim = clienteDni.trim();
+            if (!/^\d{8,11}$/.test(dniTrim)) {
+                return res.status(400).json({
+                    error: "cliente_dni debe tener 8 dígitos (DNI) u 11 dígitos (RUC)",
+                });
+            }
         }
 
         const itemsValidados: ItemPedidoInput[] = [];
@@ -95,7 +132,13 @@ export async function postPedido(req: Request, res: Response) {
             });
         }
 
-        const pedidoCreado = await crearPedido(mesaId, itemsValidados, notas ?? null);
+        const pedidoCreado = await crearPedido(
+            mesaId,
+            itemsValidados,
+            notas ?? null,
+            clienteNombre ?? null,
+            clienteDni ?? null
+        );
         return res.status(201).json(pedidoCreado);
     } catch (error: any) {
         if (error instanceof PedidoError) {
@@ -173,6 +216,9 @@ export async function patchEstadoPedido(req: Request, res: Response) {
 
         return res.status(200).json(pedidoActualizado);
     } catch (error) {
+        if (error instanceof PedidoError) {
+            return res.status(error.statusCode).json({ error: error.message });
+        }
         console.error("Error al actualizar estado del pedido:", error);
         return res.status(500).json({ error: "Error al actualizar el estado del pedido" });
     }

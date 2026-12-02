@@ -1,4 +1,4 @@
-import { obtenerMenu, crearCategoria, obtenerCategorias, actualizarCategoria, cambiarEstadoCategoria, crearProducto, NuevoProducto, obtenerProductosAdmin, actualizarProducto, cambiarDisponibilidadProducto, ActualizarProducto, crearIngrediente, obtenerIngredientes, asignarIngredienteAProducto, obtenerIngredientesPorProducto, NuevoIngrediente, obtenerMenuCompletoIA } from "../models/menumodel";
+import { obtenerMenu, crearCategoria, obtenerCategorias, actualizarCategoria, cambiarEstadoCategoria, crearProducto, NuevoProducto, obtenerProductosAdmin, actualizarProducto, cambiarDisponibilidadProducto, actualizarImagenProducto, ActualizarProducto, crearIngrediente, obtenerIngredientes, asignarIngredienteAProducto, obtenerIngredientesPorProducto, NuevoIngrediente, obtenerMenuCompletoIA } from "../models/menumodel";
 
 export async function listarMenu() {
     const menu = await obtenerMenu();
@@ -35,6 +35,10 @@ export async function editarProducto(id: number, datos: ActualizarProducto) {
 
 export async function actualizarDisponibilidadProducto(id: number, disponible: boolean) {
     return await cambiarDisponibilidadProducto(id, disponible);
+}
+
+export async function actualizarImagenDeProducto(id: number, imagenUrl: string) {
+    return await actualizarImagenProducto(id, imagenUrl);
 }
 export async function registrarIngrediente(datos: NuevoIngrediente) {
     return await crearIngrediente(datos);

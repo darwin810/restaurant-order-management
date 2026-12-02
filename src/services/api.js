@@ -1,0 +1,148 @@
+const API_BASE = "/api";
+
+async function parseResponse(res) {
+    const contentType = res.headers.get("content-type") || "";
+    const data = contentType.includes("application/json")
+        ? await res.json()
+        : await res.text();
+
+    if (!res.ok) {
+        const message =
+            (typeof data === "object" && data !== null && (data.error || data.mensaje)) ||
+            (typeof data === "string" && data) ||
+            `Error HTTP ${res.status}`;
+        throw new Error(message);
+    }
+    return data;
+}
+
+// Menú público y administración de carta
+export async function obtenerMenu() {
+    const res = await fetch(`${API_BASE}/menu`);
+    return parseResponse(res);
+}
+
+export async function obtenerProductosAdmin() {
+    const res = await fetch(`${API_BASE}/menu/productos`);
+    return parseResponse(res);
+}
+
+export async function crearProducto(payload) {
+    const res = await fetch(`${API_BASE}/menu/productos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
+export async function actualizarDisponibilidadProducto(id, disponible) {
+    const res = await fetch(`${API_BASE}/menu/productos/${id}/estado`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disponible }),
+    });
+    return parseResponse(res);
+}
+
+export async function subirImagenProducto(productoId, archivo) {
+    const formData = new FormData();
+    formData.append("imagen", archivo);
+    const res = await fetch(`${API_BASE}/menu/productos/${productoId}/imagen`, {
+        method: "PATCH",
+        body: formData,
+    });
+    return parseResponse(res);
+}
+
+export async function obtenerCategorias() {
+    const res = await fetch(`${API_BASE}/menu/categorias`);
+    return parseResponse(res);
+}
+
+export async function crearCategoria(nombre) {
+    const res = await fetch(`${API_BASE}/menu`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre }),
+    });
+    return parseResponse(res);
+}
+
+export async function actualizarEstadoCategoria(id, activo) {
+    const res = await fetch(`${API_BASE}/menu/categorias/${id}/estado`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activo }),
+    });
+    return parseResponse(res);
+}
+
+// Mesas
+export async function obtenerMesas() {
+    const res = await fetch(`${API_BASE}/mesas`);
+    return parseResponse(res);
+}
+
+export async function obtenerMesaPorQR(codigoQr) {
+    const res = await fetch(`${API_BASE}/mesas/qr/${encodeURIComponent(codigoQr)}`);
+    return parseResponse(res);
+}
+
+export async function crearMesa(payload) {
+    const res = await fetch(`${API_BASE}/mesas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
+export async function actualizarEstadoMesa(id, estado) {
+    const res = await fetch(`${API_BASE}/mesas/${id}/estado`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado }),
+    });
+    return parseResponse(res);
+}
+
+// Pedidos
+export async function crearPedido(payload) {
+    const res = await fetch(`${API_BASE}/pedidos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
+export async function obtenerPedidosPorMesa(mesaId) {
+    const res = await fetch(`${API_BASE}/pedidos/mesa/${mesaId}`);
+    return parseResponse(res);
+}
+
+export async function obtenerPedidos(estado = "") {
+    const query = estado ? `?estado=${encodeURIComponent(estado)}` : "";
+    const res = await fetch(`${API_BASE}/pedidos${query}`);
+    return parseResponse(res);
+}
+
+export async function actualizarEstadoPedido(id, estado) {
+    const res = await fetch(`${API_BASE}/pedidos/${id}/estado`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado }),
+    });
+    return parseResponse(res);
+}
+
+// Asistente IA del restaurante
+export async function enviarMensajeIA(mensaje, historial = []) {
+    const res = await fetch(`${API_BASE}/ia/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mensaje, historial }),
+    });
+    return parseResponse(res);
+}
