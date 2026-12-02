@@ -4401,19 +4401,55 @@ textarea {
     --shadow-hover: none;
 }
 
-body { background: var(--bg); color: var(--text); }
-.topbar { background: #FFFFFF; backdrop-filter: none; box-shadow: none; }
-.brand-name, .catalog-title, .welcome-title { font-family: "Fraunces", Georgia, serif; }
-.card, .mesa-bar, .order-card, .kpi-card, .product-card-v2, .cart-panel,
-.boleta-modal, .welcome-modal {
+body {
+    background: var(--bg);
+    color: var(--text);
+}
+
+.topbar {
+    background: #FFFFFF;
+    backdrop-filter: none;
+    box-shadow: none;
+}
+
+.brand-name,
+.catalog-title,
+.welcome-title {
+    font-family: "Fraunces", Georgia, serif;
+}
+
+.card,
+.mesa-bar,
+.order-card,
+.kpi-card,
+.product-card-v2,
+.cart-panel,
+.boleta-modal,
+.welcome-modal {
     background: #FFFFFF;
     border: 1px solid var(--border);
     border-radius: 10px;
     box-shadow: none;
 }
-.btn, input, select, textarea, .nav-tab, .pill { border-radius: 6px; }
-.product-price-v2, .cart-item-sub, .total-row, .total-amount, .kpi-value,
-.order-footer, .mobile-cart-total, .boleta-totals, .boleta-items-row {
+
+.btn,
+input,
+select,
+textarea,
+.nav-tab,
+.pill {
+    border-radius: 6px;
+}
+
+.product-price-v2,
+.cart-item-sub,
+.total-row,
+.total-amount,
+.kpi-value,
+.order-footer,
+.mobile-cart-total,
+.boleta-totals,
+.boleta-items-row {
     font-variant-numeric: tabular-nums;
 }
 
