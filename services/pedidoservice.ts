@@ -37,6 +37,7 @@ export interface PedidoCreado {
     mesa_id: number;
     cliente_nombre: string | null;
     cliente_dni: string | null;
+    sesion_id: string | null;
     metodo_pago: MetodoPago;
     pagado: boolean;
     estado: EstadoPedido;
@@ -62,7 +63,8 @@ export async function crearPedido(
     notas?: string | null,
     clienteNombre?: string | null,
     clienteDni?: string | null,
-    metodoPago: MetodoPago = "yape"
+    metodoPago: MetodoPago = "yape",
+    sesionId?: string | null
 ): Promise<PedidoCreado> {
     const client = await pool.connect();
     try {
@@ -104,17 +106,30 @@ export async function crearPedido(
             typeof clienteDni === "string" && clienteDni.trim()
                 ? clienteDni.trim()
                 : null;
+        const sesionLimpia =
+            typeof sesionId === "string" && sesionId.trim()
+                ? sesionId.trim().slice(0, 64)
+                : null;
 
         const estadoInicial: EstadoPedido =
             metodoPago === "efectivo" ? "pendiente_caja" : "pendiente";
 
         const pedidoRes = await client.query(
             `
-            INSERT INTO pedidos (mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas)
-            VALUES ($1, $2, $3, $4, FALSE, $5, $6, $7)
-            RETURNING id, mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas, creado_en
+            INSERT INTO pedidos (mesa_id, cliente_nombre, cliente_dni, sesion_id, metodo_pago, pagado, estado, total, notas)
+            VALUES ($1, $2, $3, $4, $5, FALSE, $6, $7, $8)
+            RETURNING id, mesa_id, cliente_nombre, cliente_dni, sesion_id, metodo_pago, pagado, estado, total, notas, creado_en
             `,
-            [mesaId, nombreLimpio, dniLimpio, metodoPago, estadoInicial, total.toFixed(2), notasLimpias]
+            [
+                mesaId,
+                nombreLimpio,
+                dniLimpio,
+                sesionLimpia,
+                metodoPago,
+                estadoInicial,
+                total.toFixed(2),
+                notasLimpias,
+            ]
         );
         const pedido = pedidoRes.rows[0];
 
@@ -197,7 +212,21 @@ export async function listarPedidos(estado?: EstadoPedido) {
     return result.rows;
 }
 
-export async function listarPedidosPorMesa(mesaId: number) {
+export async function listarPedidosPorMesa(
+    mesaId: number,
+    filtros?: { sesionId?: string; dni?: string }
+) {
+    const condiciones: string[] = ["p.mesa_id = $1"];
+    const params: (number | string)[] = [mesaId];
+
+    if (filtros?.sesionId) {
+        params.push(filtros.sesionId);
+        condiciones.push(`p.sesion_id = $${params.length}`);
+    } else if (filtros?.dni) {
+        params.push(filtros.dni);
+        condiciones.push(`p.cliente_dni = $${params.length}`);
+    }
+
     const result = await pool.query(
         `
         SELECT
@@ -205,6 +234,7 @@ export async function listarPedidosPorMesa(mesaId: number) {
             p.mesa_id,
             p.cliente_nombre,
             p.cliente_dni,
+            p.sesion_id,
             p.metodo_pago,
             p.pagado,
             p.estado,
@@ -228,11 +258,11 @@ export async function listarPedidosPorMesa(mesaId: number) {
             ) AS items
         FROM pedidos p
         LEFT JOIN detalle_pedidos d ON d.pedido_id = p.id
-        WHERE p.mesa_id = $1
-        GROUP BY p.id, p.mesa_id, p.cliente_nombre, p.cliente_dni, p.metodo_pago, p.pagado, p.estado, p.total, p.notas, p.creado_en
+        WHERE ${condiciones.join(" AND ")}
+        GROUP BY p.id, p.mesa_id, p.cliente_nombre, p.cliente_dni, p.sesion_id, p.metodo_pago, p.pagado, p.estado, p.total, p.notas, p.creado_en
         ORDER BY p.id DESC
         `,
-        [mesaId]
+        params
     );
     return result.rows;
 }

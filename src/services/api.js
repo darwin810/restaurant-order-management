@@ -117,8 +117,9 @@ export async function crearPedido(payload) {
     return parseResponse(res);
 }
 
-export async function obtenerPedidosPorMesa(mesaId) {
-    const res = await fetch(`${API_BASE}/pedidos/mesa/${mesaId}`);
+export async function obtenerPedidosPorMesa(mesaId, sesionId = "") {
+    const query = sesionId ? `?sesion_id=${encodeURIComponent(sesionId)}` : "";
+    const res = await fetch(`${API_BASE}/pedidos/mesa/${mesaId}${query}`);
     return parseResponse(res);
 }
 

@@ -94,6 +94,13 @@ function guardarJsonLocal(key, value) {
     }
 }
 
+function generarSesionId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return `ses_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    }
+    return `ses_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function DishImage({ src, alt, categoria, className = "dish-img" }) {
     const [imgError, setImgError] = useState(false);
 
@@ -125,15 +132,21 @@ function DishImage({ src, alt, categoria, className = "dish-img" }) {
 
 export default function VistaCliente({ codigoQrInicial }) {
     const codigoQrActivo = codigoQrInicial;
-    const clienteStorageKey = `restaurante_cliente_v2_${codigoQrActivo}`;
-    const carritoStorageKey = `restaurante_carrito_v2_${codigoQrActivo}`;
-    const notasStorageKey = `restaurante_notas_v2_${codigoQrActivo}`;
+    const clienteStorageKey = `restaurante_cliente_v3_${codigoQrActivo}`;
+    const carritoStorageKey = `restaurante_carrito_v3_${codigoQrActivo}`;
+    const notasStorageKey = `restaurante_notas_v3_${codigoQrActivo}`;
 
     const inicialesCliente = useMemo(() => {
-        const saved = leerJsonLocal(clienteStorageKey, { nombre: "", dni: "" });
+        const saved = leerJsonLocal(clienteStorageKey, {
+            nombre: "",
+            dni: "",
+            sesion_id: "",
+        });
         return {
             nombre: typeof saved?.nombre === "string" ? saved.nombre.trim() : "",
             dni: typeof saved?.dni === "string" ? saved.dni.trim() : "",
+            sesion_id:
+                typeof saved?.sesion_id === "string" ? saved.sesion_id.trim() : "",
         };
     }, [clienteStorageKey]);
 
@@ -143,11 +156,14 @@ export default function VistaCliente({ codigoQrInicial }) {
 
     const [clienteNombre, setClienteNombre] = useState(inicialesCliente.nombre);
     const [clienteDni, setClienteDni] = useState(inicialesCliente.dni);
+    const [sesionId, setSesionId] = useState(inicialesCliente.sesion_id);
     const [nombreDraft, setNombreDraft] = useState(inicialesCliente.nombre);
     const [dniDraft, setDniDraft] = useState(inicialesCliente.dni);
     const [errorRegistro, setErrorRegistro] = useState("");
     const [modalNombreAbierto, setModalNombreAbierto] = useState(
-        !inicialesCliente.nombre || !/^\d{8}$/.test(inicialesCliente.dni)
+        !inicialesCliente.nombre ||
+            !/^\d{8}$/.test(inicialesCliente.dni) ||
+            !inicialesCliente.sesion_id
     );
 
     const [boletaPedido, setBoletaPedido] = useState(null);
@@ -255,19 +271,26 @@ export default function VistaCliente({ codigoQrInicial }) {
         return pedidosMesa.filter((p) => p.estado === filtroPedidos);
     }, [pedidosMesa, filtroPedidos]);
 
-    const cargarPedidosMesa = useCallback(async (mesaId, silencioso = false) => {
-        if (!silencioso) setCargandoPedidos(true);
-        try {
-            const lista = await obtenerPedidosPorMesa(mesaId);
-            setPedidosMesa(lista);
-        } catch (err) {
-            if (!silencioso) {
-                setFeedback({ type: "error", message: err.message });
+    const cargarPedidosMesa = useCallback(
+        async (mesaId, sesionActual, silencioso = false) => {
+            if (!sesionActual) {
+                setPedidosMesa([]);
+                return;
             }
-        } finally {
-            if (!silencioso) setCargandoPedidos(false);
-        }
-    }, []);
+            if (!silencioso) setCargandoPedidos(true);
+            try {
+                const lista = await obtenerPedidosPorMesa(mesaId, sesionActual);
+                setPedidosMesa(lista);
+            } catch (err) {
+                if (!silencioso) {
+                    setFeedback({ type: "error", message: err.message });
+                }
+            } finally {
+                if (!silencioso) setCargandoPedidos(false);
+            }
+        },
+        []
+    );
 
     useEffect(() => {
         let activo = true;
@@ -297,7 +320,6 @@ export default function VistaCliente({ codigoQrInicial }) {
             .then((mesaData) => {
                 if (!activo) return;
                 setMesa(mesaData);
-                cargarPedidosMesa(mesaData.id, false);
             })
             .catch((err) => {
                 if (activo) {
@@ -312,16 +334,22 @@ export default function VistaCliente({ codigoQrInicial }) {
         return () => {
             activo = false;
         };
-    }, [codigoQrActivo, cargarPedidosMesa]);
+    }, [codigoQrActivo]);
+
+    // Cargar únicamente los pedidos de la sesión actual del cliente
+    useEffect(() => {
+        if (!mesa?.id) return;
+        cargarPedidosMesa(mesa.id, sesionId, false);
+    }, [mesa?.id, sesionId, cargarPedidosMesa]);
 
     // Auto-refrescar "Mis Pedidos" cada 6s mientras el cliente está viendo su seguimiento
     useEffect(() => {
-        if (!mesa?.id || seccionActiva !== "pedidos") return undefined;
+        if (!mesa?.id || !sesionId || seccionActiva !== "pedidos") return undefined;
         const timer = window.setInterval(() => {
-            cargarPedidosMesa(mesa.id, true);
+            cargarPedidosMesa(mesa.id, sesionId, true);
         }, 6000);
         return () => window.clearInterval(timer);
-    }, [mesa?.id, seccionActiva, cargarPedidosMesa]);
+    }, [mesa?.id, sesionId, seccionActiva, cargarPedidosMesa]);
 
     const agregarAlCarrito = useCallback((plato) => {
         const platoId = Number(plato.id);
@@ -414,14 +442,48 @@ export default function VistaCliente({ codigoQrInicial }) {
             return;
         }
 
+        // Si es un nuevo cliente o cambió de DNI, crea una nueva sesión aislada y limpia el carrito
+        const cambioPersona = !sesionId || (clienteDni && clienteDni !== dniLimpio);
+        const nuevaSesion = cambioPersona ? generarSesionId() : sesionId;
+
+        if (cambioPersona) {
+            setCarrito([]);
+            setNotasPedido("");
+            setPedidosMesa([]);
+        }
+
         setErrorRegistro("");
         setClienteNombre(nombreLimpio);
         setClienteDni(dniLimpio);
+        setSesionId(nuevaSesion);
         setModalNombreAbierto(false);
         guardarJsonLocal(clienteStorageKey, {
             nombre: nombreLimpio,
             dni: dniLimpio,
+            sesion_id: nuevaSesion,
         });
+    };
+
+    const iniciarNuevoCliente = () => {
+        setClienteNombre("");
+        setClienteDni("");
+        setSesionId("");
+        setNombreDraft("");
+        setDniDraft("");
+        setCarrito([]);
+        setNotasPedido("");
+        setPedidosMesa([]);
+        setFeedback(null);
+        setErrorRegistro("");
+        try {
+            window.localStorage.removeItem(clienteStorageKey);
+            window.localStorage.removeItem(carritoStorageKey);
+            window.localStorage.removeItem(notasStorageKey);
+        } catch {
+            // ignorar
+        }
+        setSeccionActiva("carta");
+        setModalNombreAbierto(true);
     };
 
     const abrirEditorNombre = () => {
@@ -433,7 +495,7 @@ export default function VistaCliente({ codigoQrInicial }) {
 
     const enviarPedido = async (metodoPago = "yape") => {
         if (!mesa || carrito.length === 0) return;
-        if (!clienteNombre.trim() || !/^\d{8}$/.test(clienteDni)) {
+        if (!clienteNombre.trim() || !/^\d{8}$/.test(clienteDni) || !sesionId) {
             setModalNombreAbierto(true);
             return;
         }
@@ -445,6 +507,7 @@ export default function VistaCliente({ codigoQrInicial }) {
                 mesa_id: mesa.id,
                 cliente_nombre: clienteNombre.trim(),
                 cliente_dni: clienteDni.trim(),
+                sesion_id: sesionId,
                 metodo_pago: metodoPago,
                 notas: notasPedido.trim() || undefined,
                 items: carrito.map((item) => ({
@@ -472,7 +535,7 @@ export default function VistaCliente({ codigoQrInicial }) {
                     message: `Pedido #${creado.id} registrado (${formatearPrecio(creado.total)}). Escanea el QR de Yape para confirmar automáticamente.`,
                 });
             }
-            await cargarPedidosMesa(mesa.id, false);
+            await cargarPedidosMesa(mesa.id, sesionId, false);
         } catch (err) {
             setFeedback({ type: "error", message: err.message });
         } finally {
@@ -484,8 +547,8 @@ export default function VistaCliente({ codigoQrInicial }) {
     const cambiarSeccion = (nuevaSeccion) => {
         setSeccionActiva(nuevaSeccion);
         window.scrollTo({ top: 0, behavior: "smooth" });
-        if (nuevaSeccion === "pedidos" && mesa?.id) {
-            cargarPedidosMesa(mesa.id, false);
+        if (nuevaSeccion === "pedidos" && mesa?.id && sesionId) {
+            cargarPedidosMesa(mesa.id, sesionId, false);
         }
     };
 
@@ -975,7 +1038,9 @@ export default function VistaCliente({ codigoQrInicial }) {
                                         type="button"
                                         className="btn btn-secondary btn-sm"
                                         disabled={cargandoPedidos}
-                                        onClick={() => cargarPedidosMesa(mesa.id, false)}
+                                        onClick={() =>
+                                            cargarPedidosMesa(mesa.id, sesionId, false)
+                                        }
                                     >
                                         <RefreshCw
                                             size={14}
@@ -1360,14 +1425,23 @@ export default function VistaCliente({ codigoQrInicial }) {
                                 <ArrowRight size={16} />
                             </button>
 
-                            {clienteNombre && /^\d{8}$/.test(clienteDni) && (
-                                <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm btn-full"
-                                    onClick={() => setModalNombreAbierto(false)}
-                                >
-                                    Cancelar
-                                </button>
+                            {clienteNombre && /^\d{8}$/.test(clienteDni) && sesionId && (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm btn-full"
+                                        onClick={iniciarNuevoCliente}
+                                    >
+                                        Nuevo cliente (limpiar historial de esta sesión)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm btn-full"
+                                        onClick={() => setModalNombreAbierto(false)}
+                                    >
+                                        Cancelar
+                                    </button>
+                                </>
                             )}
                         </form>
                     </div>
@@ -1416,6 +1490,7 @@ export default function VistaCliente({ codigoQrInicial }) {
             <YapePagoModal
                 pedido={yapePedido}
                 mesaId={mesa?.id}
+                sesionId={sesionId}
                 numeroMesa={mesa?.numero_mesa}
                 onCerrar={() => setYapePedido(null)}
                 onPagoConfirmado={(pedidoPagado) => {

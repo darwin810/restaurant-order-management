@@ -19,6 +19,7 @@ export async function postPedido(req: Request, res: Response) {
         const notas = req.body?.notas;
         const clienteNombre = req.body?.cliente_nombre;
         const clienteDni = req.body?.cliente_dni;
+        const sesionId = req.body?.sesion_id;
         const metodoPagoRaw = req.body?.metodo_pago;
 
         let metodoPago: MetodoPago = "yape";
@@ -153,7 +154,8 @@ export async function postPedido(req: Request, res: Response) {
             notas ?? null,
             clienteNombre ?? null,
             clienteDni ?? null,
-            metodoPago
+            metodoPago,
+            typeof sesionId === "string" ? sesionId.trim() : null
         );
         return res.status(201).json(pedidoCreado);
     } catch (error: any) {
@@ -201,7 +203,14 @@ export async function getPedidosPorMesa(req: Request, res: Response) {
             return res.status(400).json({ error: "mesa_id inválido" });
         }
 
-        const pedidos = await listarPedidosPorMesa(mesaId);
+        const sesionId =
+            typeof req.query.sesion_id === "string" ? req.query.sesion_id.trim() : "";
+        const dni = typeof req.query.dni === "string" ? req.query.dni.trim() : "";
+
+        const pedidos = await listarPedidosPorMesa(mesaId, {
+            sesionId: sesionId || undefined,
+            dni: dni || undefined,
+        });
         return res.status(200).json(pedidos);
     } catch (error) {
         console.error("Error al consultar pedidos de la mesa:", error);

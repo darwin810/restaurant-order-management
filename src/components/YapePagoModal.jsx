@@ -18,6 +18,7 @@ function formatearPrecio(valor) {
 export default function YapePagoModal({
     pedido,
     mesaId,
+    sesionId,
     numeroMesa,
     onCerrar,
     onPagoConfirmado,
@@ -43,7 +44,7 @@ export default function YapePagoModal({
 
         const verificarEstado = async () => {
             try {
-                const lista = await obtenerPedidosPorMesa(mesaId);
+                const lista = await obtenerPedidosPorMesa(mesaId, sesionId);
                 if (cancelado || !Array.isArray(lista)) return;
                 const encontrado = lista.find(
                     (p) => Number(p.id) === Number(pedido.id)
@@ -64,7 +65,7 @@ export default function YapePagoModal({
             cancelado = true;
             window.clearInterval(intervalId);
         };
-    }, [pedido, mesaId, pagado, onPagoConfirmado]);
+    }, [pedido, mesaId, sesionId, pagado, onPagoConfirmado]);
 
     if (!pedidoActual) return null;
 
