@@ -4,6 +4,8 @@ import {
     Banknote,
     Bot,
     Check,
+    ClipboardList,
+    Clock,
     IdCard,
     Minus,
     Pencil,
@@ -18,6 +20,7 @@ import {
     Trash2,
     User,
     Users,
+    UtensilsCrossed,
     X,
 } from "lucide-react";
 import {
@@ -42,6 +45,21 @@ const ESTADO_LABELS = {
 };
 
 const ESTADOS_CON_BOLETA = new Set(["pagado", "en_preparacion", "listo", "entregado"]);
+
+const FILTROS_MIS_PEDIDOS = [
+    { value: "todos", label: "Todos" },
+    { value: "por_pagar", label: "Por pagar" },
+    { value: "en_curso", label: "En cocina" },
+    { value: "entregado", label: "Entregados" },
+];
+
+function pasoProgresoPedido(estado) {
+    if (estado === "pendiente" || estado === "pendiente_caja") return 1;
+    if (estado === "pagado") return 2;
+    if (estado === "en_preparacion" || estado === "listo") return 3;
+    if (estado === "entregado") return 4;
+    return 0;
+}
 
 function formatearPrecio(valor) {
     const num = Number(valor) || 0;
@@ -72,7 +90,7 @@ function guardarJsonLocal(key, value) {
     try {
         window.localStorage.setItem(key, JSON.stringify(value));
     } catch {
-        // ignorar si localStorage está lleno o restringido
+        // ignorar si localStorage está restringido
     }
 }
 
@@ -119,6 +137,10 @@ export default function VistaCliente({ codigoQrInicial }) {
         };
     }, [clienteStorageKey]);
 
+    // Sub-navegación limpia del Cliente: "carta" | "carrito" (móvil) | "pedidos"
+    const [seccionActiva, setSeccionActiva] = useState("carta");
+    const [filtroPedidos, setFiltroPedidos] = useState("todos");
+
     const [clienteNombre, setClienteNombre] = useState(inicialesCliente.nombre);
     const [clienteDni, setClienteDni] = useState(inicialesCliente.dni);
     const [nombreDraft, setNombreDraft] = useState(inicialesCliente.nombre);
@@ -153,14 +175,12 @@ export default function VistaCliente({ codigoQrInicial }) {
         return typeof saved === "string" ? saved : "";
     });
     const [recienteAgregadoId, setRecienteAgregadoId] = useState(null);
-    const [carritoMovilAbierto, setCarritoMovilAbierto] = useState(false);
     const [enviando, setEnviando] = useState(false);
     const [feedback, setFeedback] = useState(null);
 
     const [pedidosMesa, setPedidosMesa] = useState([]);
     const [cargandoPedidos, setCargandoPedidos] = useState(false);
 
-    // Persistir carrito y notas para evitar cualquier reinicio al recargar o cambiar de pestaña
     useEffect(() => {
         guardarJsonLocal(carritoStorageKey, carrito);
     }, [carritoStorageKey, carrito]);
@@ -173,6 +193,14 @@ export default function VistaCliente({ codigoQrInicial }) {
         const mapa = new Map();
         for (const plato of menu) {
             mapa.set(Number(plato.id), plato.nombre);
+        }
+        return mapa;
+    }, [menu]);
+
+    const mapaPlatosCompleto = useMemo(() => {
+        const mapa = new Map();
+        for (const plato of menu) {
+            mapa.set(Number(plato.id), plato);
         }
         return mapa;
     }, [menu]);
@@ -204,15 +232,40 @@ export default function VistaCliente({ codigoQrInicial }) {
         });
     }, [menu, categoriaActiva, busqueda]);
 
-    const cargarPedidosMesa = useCallback(async (mesaId) => {
-        setCargandoPedidos(true);
+    const pedidosActivosCount = useMemo(
+        () =>
+            pedidosMesa.filter(
+                (p) => p.estado !== "entregado" && p.estado !== "cancelado"
+            ).length,
+        [pedidosMesa]
+    );
+
+    const pedidosFiltrados = useMemo(() => {
+        if (filtroPedidos === "todos") return pedidosMesa;
+        if (filtroPedidos === "por_pagar") {
+            return pedidosMesa.filter(
+                (p) => p.estado === "pendiente" || p.estado === "pendiente_caja"
+            );
+        }
+        if (filtroPedidos === "en_curso") {
+            return pedidosMesa.filter((p) =>
+                ["pagado", "en_preparacion", "listo"].includes(p.estado)
+            );
+        }
+        return pedidosMesa.filter((p) => p.estado === filtroPedidos);
+    }, [pedidosMesa, filtroPedidos]);
+
+    const cargarPedidosMesa = useCallback(async (mesaId, silencioso = false) => {
+        if (!silencioso) setCargandoPedidos(true);
         try {
             const lista = await obtenerPedidosPorMesa(mesaId);
             setPedidosMesa(lista);
         } catch (err) {
-            setFeedback({ type: "error", message: err.message });
+            if (!silencioso) {
+                setFeedback({ type: "error", message: err.message });
+            }
         } finally {
-            setCargandoPedidos(false);
+            if (!silencioso) setCargandoPedidos(false);
         }
     }, []);
 
@@ -244,7 +297,7 @@ export default function VistaCliente({ codigoQrInicial }) {
             .then((mesaData) => {
                 if (!activo) return;
                 setMesa(mesaData);
-                cargarPedidosMesa(mesaData.id);
+                cargarPedidosMesa(mesaData.id, false);
             })
             .catch((err) => {
                 if (activo) {
@@ -260,6 +313,15 @@ export default function VistaCliente({ codigoQrInicial }) {
             activo = false;
         };
     }, [codigoQrActivo, cargarPedidosMesa]);
+
+    // Auto-refrescar "Mis Pedidos" cada 6s mientras el cliente está viendo su seguimiento
+    useEffect(() => {
+        if (!mesa?.id || seccionActiva !== "pedidos") return undefined;
+        const timer = window.setInterval(() => {
+            cargarPedidosMesa(mesa.id, true);
+        }, 6000);
+        return () => window.clearInterval(timer);
+    }, [mesa?.id, seccionActiva, cargarPedidosMesa]);
 
     const agregarAlCarrito = useCallback((plato) => {
         const platoId = Number(plato.id);
@@ -395,7 +457,7 @@ export default function VistaCliente({ codigoQrInicial }) {
             const creado = await crearPedido(payload);
             setCarrito([]);
             setNotasPedido("");
-            setCarritoMovilAbierto(false);
+            setSeccionActiva("pedidos");
 
             if (metodoPago === "efectivo") {
                 setEfectivoPedido(creado);
@@ -410,12 +472,20 @@ export default function VistaCliente({ codigoQrInicial }) {
                     message: `Pedido #${creado.id} registrado (${formatearPrecio(creado.total)}). Escanea el QR de Yape para confirmar automáticamente.`,
                 });
             }
-            await cargarPedidosMesa(mesa.id);
+            await cargarPedidosMesa(mesa.id, false);
         } catch (err) {
             setFeedback({ type: "error", message: err.message });
         } finally {
             setEnviando(false);
             setMetodoEnviando("");
+        }
+    };
+
+    const cambiarSeccion = (nuevaSeccion) => {
+        setSeccionActiva(nuevaSeccion);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (nuevaSeccion === "pedidos" && mesa?.id) {
+            cargarPedidosMesa(mesa.id, false);
         }
     };
 
@@ -428,8 +498,17 @@ export default function VistaCliente({ codigoQrInicial }) {
                     </div>
                     <p className="empty-cart-title">Tu carrito está vacío</p>
                     <p className="empty-cart-sub">
-                        Toca <strong>Ordenar</strong> en cualquier plato de la carta para agregarlo aquí.
+                        Explora la carta y toca <strong>Ordenar</strong> en los platos que desees pedir.
                     </p>
+                    <button
+                        type="button"
+                        className="btn btn-amber btn-sm"
+                        style={{ marginTop: "0.4rem" }}
+                        onClick={() => cambiarSeccion("carta")}
+                    >
+                        <UtensilsCrossed size={15} />
+                        <span>Ver la Carta</span>
+                    </button>
                 </div>
             ) : (
                 <>
@@ -539,7 +618,9 @@ export default function VistaCliente({ codigoQrInicial }) {
                             </div>
                         </div>
 
-                        <div className="cart-pay-title">Elige cómo pagar para enviar a Cocina:</div>
+                        <div className="cart-pay-title">
+                            Elige cómo pagar para enviar a Cocina:
+                        </div>
 
                         <div className="cart-pay-actions">
                             <button
@@ -586,8 +667,8 @@ export default function VistaCliente({ codigoQrInicial }) {
     );
 
     return (
-        <div className={`cliente-page ${totalItemsCarrito > 0 ? "has-floating-cart" : ""}`}>
-            {/* Cabecera compacta de Mesa / Cliente */}
+        <div className="cliente-page cliente-with-bottom-nav">
+            {/* Cabecera compacta de Mesa + Sub-navegación escritorio */}
             <div className="mesa-bar">
                 <div className="mesa-bar-left">
                     <div className="mesa-avatar">
@@ -643,7 +724,37 @@ export default function VistaCliente({ codigoQrInicial }) {
                     )}
                 </div>
 
-                <div className="mesa-bar-right">
+                {/* Navegación interna del Cliente en escritorio */}
+                <div className="cliente-subnav-desktop" role="tablist" aria-label="Secciones del cliente">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={seccionActiva !== "pedidos"}
+                        className={`cliente-subtab ${seccionActiva !== "pedidos" ? "active" : ""}`}
+                        onClick={() => cambiarSeccion("carta")}
+                    >
+                        <UtensilsCrossed size={15} />
+                        <span>Carta</span>
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={seccionActiva === "pedidos"}
+                        className={`cliente-subtab ${seccionActiva === "pedidos" ? "active" : ""}`}
+                        onClick={() => cambiarSeccion("pedidos")}
+                    >
+                        <ClipboardList size={15} />
+                        <span>Mis Pedidos</span>
+                        {pedidosMesa.length > 0 && (
+                            <span
+                                className={`subtab-badge ${
+                                    pedidosActivosCount > 0 ? "active-count" : ""
+                                }`}
+                            >
+                                {pedidosMesa.length}
+                            </span>
+                        )}
+                    </button>
                     <button
                         type="button"
                         className="btn btn-dark btn-sm ia-header-btn"
@@ -669,320 +780,471 @@ export default function VistaCliente({ codigoQrInicial }) {
                 </div>
             )}
 
-            {/* Layout principal: Carta estilo Most Ordered Food Menu + Carrito lateral en escritorio */}
-            <div className="cliente-grid">
-                <section className="menu-showcase">
-                    {/* Título principal con marca El Sazón */}
-                    <div className="catalog-header">
-                        <h2 className="catalog-title">
-                            Carta de <span className="catalog-title-accent">El Sazón</span>
-                        </h2>
-                        <p className="catalog-subtitle">
-                            Platos gourmet preparados al momento para {mesa ? mesa.numero_mesa : "tu mesa"}
-                        </p>
+            {/* SECCIÓN 1: CARTA (+ Carrito lateral en escritorio) */}
+            {seccionActiva === "carta" && (
+                <div className="cliente-grid">
+                    <section className="menu-showcase">
+                        <div className="catalog-header">
+                            <h2 className="catalog-title">
+                                Carta de <span className="catalog-title-accent">El Sazón</span>
+                            </h2>
+                            <p className="catalog-subtitle">
+                                Platos gourmet preparados al momento para{" "}
+                                {mesa ? mesa.numero_mesa : "tu mesa"}
+                            </p>
 
-                        <div className="catalog-search-wrap">
-                            <Search size={16} className="foodie-search-icon" aria-hidden="true" />
-                            <input
-                                className="input catalog-search-input"
-                                type="search"
-                                value={busqueda}
-                                onChange={(e) => setBusqueda(e.target.value)}
-                                placeholder="Buscar plato en la carta..."
-                                aria-label="Buscar plato en la carta"
-                            />
+                            <div className="catalog-search-wrap">
+                                <Search
+                                    size={16}
+                                    className="foodie-search-icon"
+                                    aria-hidden="true"
+                                />
+                                <input
+                                    className="input catalog-search-input"
+                                    type="search"
+                                    value={busqueda}
+                                    onChange={(e) => setBusqueda(e.target.value)}
+                                    placeholder="Buscar plato en la carta..."
+                                    aria-label="Buscar plato en la carta"
+                                />
+                            </div>
                         </div>
-                    </div>
 
-                    {/* Filtros de categoría sin desbordamiento */}
-                    <div className="categories-block">
-                        <div className="cat-pill-strip">
-                            {categorias.map((cat) => (
+                        <div className="categories-block">
+                            <div className="cat-pill-strip">
+                                {categorias.map((cat) => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        className={`cat-chip-v2 ${
+                                            categoriaActiva === cat ? "active" : ""
+                                        }`}
+                                        onClick={() => setCategoriaActiva(cat)}
+                                    >
+                                        <CategoryIcon categoria={cat} size={15} strokeWidth={2} />
+                                        <span>{cat}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {cargandoMenu ? (
+                            <div className="card empty-state">Cargando carta...</div>
+                        ) : menuError ? (
+                            <div className="alert alert-error">{menuError}</div>
+                        ) : menuFiltrado.length === 0 ? (
+                            <div className="card empty-state">
+                                No se encontraron platos para este filtro.
+                            </div>
+                        ) : (
+                            <div className="menu-list-v2">
+                                {menuFiltrado.map((plato) => {
+                                    const platoId = Number(plato.id);
+                                    const enCarrito = cantidadesEnCarrito.get(platoId) || 0;
+                                    const recienAgregado = recienteAgregadoId === platoId;
+
+                                    return (
+                                        <article key={plato.id} className="product-card-v2">
+                                            <div className="product-media-v2">
+                                                <DishImage
+                                                    src={plato.imagen_url}
+                                                    alt={plato.nombre}
+                                                    categoria={plato.categoria}
+                                                    className="product-img-v2"
+                                                />
+                                                {enCarrito > 0 && (
+                                                    <span className="product-qty-badge">
+                                                        {enCarrito} en carrito
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="product-body-v2">
+                                                <span className="product-cat-label">
+                                                    {plato.categoria}
+                                                </span>
+                                                <h3 className="product-name-v2">
+                                                    {plato.nombre}
+                                                </h3>
+                                                {plato.descripcion && (
+                                                    <p className="product-desc-v2">
+                                                        {plato.descripcion}
+                                                    </p>
+                                                )}
+
+                                                <div className="product-price-v2">
+                                                    {formatearPrecio(plato.precio)}
+                                                </div>
+
+                                                <button
+                                                    type="button"
+                                                    className={`btn btn-amber product-order-btn ${
+                                                        recienAgregado ? "btn-added" : ""
+                                                    }`}
+                                                    disabled={!mesa}
+                                                    onClick={() => agregarAlCarrito(plato)}
+                                                >
+                                                    {recienAgregado ? (
+                                                        <>
+                                                            <Check size={15} strokeWidth={2.5} />
+                                                            <span>Agregado</span>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <Plus size={15} strokeWidth={2.4} />
+                                                            <span>Ordenar</span>
+                                                        </>
+                                                    )}
+                                                </button>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
+
+                    <aside className="card cart-panel cart-desktop">
+                        <div className="section-header" style={{ marginBottom: 0 }}>
+                            <h2 className="cart-heading">
+                                <ShoppingBag size={18} />
+                                <span>Tu pedido</span>
+                            </h2>
+                            <span className="cart-badge-count">
+                                {totalItemsCarrito}{" "}
+                                {totalItemsCarrito === 1 ? "ítem" : "ítems"}
+                            </span>
+                        </div>
+                        {contenidoCarrito}
+                    </aside>
+                </div>
+            )}
+
+            {/* SECCIÓN 2: CARRITO DEDICADO (Móvil) */}
+            {seccionActiva === "carrito" && (
+                <section className="cliente-dedicated-section">
+                    <div className="card cart-dedicated-card">
+                        <div className="section-header">
+                            <div>
+                                <h2 className="cart-heading">
+                                    <ShoppingBag size={19} />
+                                    <span>Tu Carrito</span>
+                                </h2>
+                                <p className="mesa-meta">
+                                    Revisa tus platos, añade notas para cocina y elige tu método de pago.
+                                </p>
+                            </div>
+                            <span className="cart-badge-count">
+                                {totalItemsCarrito}{" "}
+                                {totalItemsCarrito === 1 ? "ítem" : "ítems"}
+                            </span>
+                        </div>
+                        {contenidoCarrito}
+                    </div>
+                </section>
+            )}
+
+            {/* SECCIÓN 3: APARTADO ESPECÍFICO DE MIS PEDIDOS (PLATOS SOLICITADOS) */}
+            {seccionActiva === "pedidos" && (
+                <section className="cliente-dedicated-section">
+                    <div className="card mis-pedidos-header-card">
+                        <div className="section-header">
+                            <div>
+                                <h2 className="cart-heading">
+                                    <ClipboardList size={20} />
+                                    <span>
+                                        Mis Pedidos · {mesa ? mesa.numero_mesa : "Mesa"}
+                                    </span>
+                                </h2>
+                                <p className="mesa-meta">
+                                    Seguimiento en vivo de todos los platos que solicitaste.
+                                </p>
+                            </div>
+
+                            <div className="toolbar-actions">
                                 <button
-                                    key={cat}
                                     type="button"
-                                    className={`cat-chip-v2 ${
-                                        categoriaActiva === cat ? "active" : ""
-                                    }`}
-                                    onClick={() => setCategoriaActiva(cat)}
+                                    className="btn btn-amber btn-sm"
+                                    onClick={() => cambiarSeccion("carta")}
                                 >
-                                    <CategoryIcon categoria={cat} size={15} strokeWidth={2} />
-                                    <span>{cat}</span>
+                                    <Plus size={14} />
+                                    <span>Pedir más</span>
+                                </button>
+                                {mesa && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm"
+                                        disabled={cargandoPedidos}
+                                        onClick={() => cargarPedidosMesa(mesa.id, false)}
+                                    >
+                                        <RefreshCw
+                                            size={14}
+                                            className={cargandoPedidos ? "spin-icon" : ""}
+                                        />
+                                        <span>Actualizar</span>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="category-pills" style={{ marginBottom: 0 }}>
+                            {FILTROS_MIS_PEDIDOS.map((f) => (
+                                <button
+                                    key={f.value}
+                                    type="button"
+                                    className={`pill ${filtroPedidos === f.value ? "active" : ""}`}
+                                    onClick={() => setFiltroPedidos(f.value)}
+                                >
+                                    {f.label}
                                 </button>
                             ))}
                         </div>
                     </div>
 
-                    {/* Grilla de platos estilo tarjeta limpia con borde ámbar y botón naranja */}
-                    {cargandoMenu ? (
-                        <div className="card empty-state">Cargando carta...</div>
-                    ) : menuError ? (
-                        <div className="alert alert-error">{menuError}</div>
-                    ) : menuFiltrado.length === 0 ? (
+                    {!mesa ? (
                         <div className="card empty-state">
-                            No se encontraron platos para este filtro.
+                            Valida una mesa QR para ver tus pedidos.
+                        </div>
+                    ) : cargandoPedidos && pedidosMesa.length === 0 ? (
+                        <div className="card empty-state">Cargando tus pedidos...</div>
+                    ) : pedidosFiltrados.length === 0 ? (
+                        <div className="card empty-cart-box">
+                            <div className="empty-cart-icon">
+                                <ClipboardList size={26} />
+                            </div>
+                            <p className="empty-cart-title">
+                                {filtroPedidos === "todos"
+                                    ? "Aún no has solicitado platos"
+                                    : "No hay pedidos en esta categoría"}
+                            </p>
+                            <p className="empty-cart-sub">
+                                Ve a la carta para elegir tus platos favoritos de El Sazón.
+                            </p>
+                            <button
+                                type="button"
+                                className="btn btn-amber btn-sm"
+                                style={{ marginTop: "0.4rem" }}
+                                onClick={() => cambiarSeccion("carta")}
+                            >
+                                <UtensilsCrossed size={15} />
+                                <span>Ir a la Carta</span>
+                            </button>
                         </div>
                     ) : (
-                        <div className="menu-list-v2">
-                            {menuFiltrado.map((plato) => {
-                                const platoId = Number(plato.id);
-                                const enCarrito = cantidadesEnCarrito.get(platoId) || 0;
-                                const recienAgregado = recienteAgregadoId === platoId;
+                        <div className="orders-grid">
+                            {pedidosFiltrados.map((pedido) => {
+                                const paso = pasoProgresoPedido(pedido.estado);
+                                const esEfectivo = pedido.metodo_pago === "efectivo";
+                                const cancelado = pedido.estado === "cancelado";
 
                                 return (
-                                    <article key={plato.id} className="product-card-v2">
-                                        <div className="product-media-v2">
-                                            <DishImage
-                                                src={plato.imagen_url}
-                                                alt={plato.nombre}
-                                                categoria={plato.categoria}
-                                                className="product-img-v2"
-                                            />
-                                            {enCarrito > 0 && (
-                                                <span className="product-qty-badge">
-                                                    {enCarrito} en carrito
-                                                </span>
-                                            )}
+                                    <article key={pedido.id} className="order-card my-order-card">
+                                        <div className="order-head">
+                                            <div>
+                                                <div className="order-id">
+                                                    Pedido #{pedido.id}
+                                                    {pedido.cliente_nombre
+                                                        ? ` · ${pedido.cliente_nombre}`
+                                                        : ""}
+                                                </div>
+                                                <div className="mesa-chips" style={{ marginTop: "0.28rem" }}>
+                                                    <span className="meta-chip">
+                                                        <Clock size={11} />
+                                                        <span>{formatearHora(pedido.creado_en)}</span>
+                                                    </span>
+                                                    <span className="meta-chip">
+                                                        {esEfectivo ? (
+                                                            <Banknote size={11} />
+                                                        ) : (
+                                                            <Smartphone size={11} />
+                                                        )}
+                                                        <span>{esEfectivo ? "Efectivo" : "Yape"}</span>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <span className={`badge badge-${pedido.estado}`}>
+                                                {ESTADO_LABELS[pedido.estado] || pedido.estado}
+                                            </span>
                                         </div>
 
-                                        <div className="product-body-v2">
-                                            <span className="product-cat-label">
-                                                {plato.categoria}
-                                            </span>
-                                            <h3 className="product-name-v2">
-                                                {plato.nombre}
-                                            </h3>
-                                            {plato.descripcion && (
-                                                <p className="product-desc-v2">
-                                                    {plato.descripcion}
-                                                </p>
-                                            )}
-
-                                            <div className="product-price-v2">
-                                                {formatearPrecio(plato.precio)}
+                                        {/* Barra de progreso visual de 4 pasos */}
+                                        {!cancelado && (
+                                            <div className="order-stepper" aria-label="Progreso del pedido">
+                                                {[
+                                                    { n: 1, label: "Pedido" },
+                                                    { n: 2, label: "Pagado" },
+                                                    { n: 3, label: "Cocina" },
+                                                    { n: 4, label: "Entregado" },
+                                                ].map((st) => (
+                                                    <div
+                                                        key={st.n}
+                                                        className={`stepper-step ${
+                                                            paso >= st.n ? "done" : ""
+                                                        }`}
+                                                    >
+                                                        <span className="stepper-dot" />
+                                                        <span className="stepper-label">
+                                                            {st.label}
+                                                        </span>
+                                                    </div>
+                                                ))}
                                             </div>
+                                        )}
 
+                                        {/* Lista de platos solicitados con foto miniatura */}
+                                        <div className="ordered-dishes-list">
+                                            {(pedido.items || []).map((item) => {
+                                                const platoInfo = mapaPlatosCompleto.get(
+                                                    Number(item.plato_id)
+                                                );
+                                                const nombrePlato =
+                                                    platoInfo?.nombre ||
+                                                    `Plato #${item.plato_id}`;
+                                                return (
+                                                    <div key={item.id} className="ordered-dish-row">
+                                                        <div className="ordered-dish-thumb-wrap">
+                                                            {platoInfo?.imagen_url ? (
+                                                                <img
+                                                                    src={platoInfo.imagen_url}
+                                                                    alt={nombrePlato}
+                                                                    className="ordered-dish-thumb"
+                                                                />
+                                                            ) : (
+                                                                <div className="ordered-dish-fallback">
+                                                                    <CategoryIcon
+                                                                        categoria={platoInfo?.categoria}
+                                                                        size={16}
+                                                                    />
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div className="ordered-dish-info">
+                                                            <div className="ordered-dish-title">
+                                                                <strong>{item.cantidad}x</strong>{" "}
+                                                                {nombrePlato}
+                                                            </div>
+                                                            {item.observaciones && (
+                                                                <div className="order-item-note">
+                                                                    Nota: {item.observaciones}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <span className="ordered-dish-sub">
+                                                            {formatearPrecio(item.subtotal)}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {pedido.notas && (
+                                            <div className="order-note-box">
+                                                <strong>Notas:</strong> {pedido.notas}
+                                            </div>
+                                        )}
+
+                                        <div className="order-footer">
+                                            <span>Total</span>
+                                            <span className="total-amount">
+                                                {formatearPrecio(pedido.total)}
+                                            </span>
+                                        </div>
+
+                                        {pedido.estado === "pendiente" && (
                                             <button
                                                 type="button"
-                                                className={`btn btn-amber product-order-btn ${
-                                                    recienAgregado ? "btn-added" : ""
-                                                }`}
-                                                disabled={!mesa}
-                                                onClick={() => agregarAlCarrito(plato)}
+                                                className="btn btn-yape btn-sm btn-full"
+                                                onClick={() => setYapePedido(pedido)}
                                             >
-                                                {recienAgregado ? (
-                                                    <>
-                                                        <Check size={15} strokeWidth={2.5} />
-                                                        <span>Agregado</span>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <Plus size={15} strokeWidth={2.4} />
-                                                        <span>Ordenar</span>
-                                                    </>
-                                                )}
+                                                <QrCode size={15} />
+                                                <span>
+                                                    Pagar con Yape ({formatearPrecio(pedido.total)})
+                                                </span>
                                             </button>
-                                        </div>
+                                        )}
+
+                                        {pedido.estado === "pendiente_caja" && (
+                                            <div className="cash-notice-box">
+                                                <Banknote size={16} />
+                                                <span>
+                                                    Acércate a <strong>Caja del primer piso</strong>{" "}
+                                                    para pagar{" "}
+                                                    <strong>{formatearPrecio(pedido.total)}</strong>{" "}
+                                                    en efectivo y enviarlo a Cocina.
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        {ESTADOS_CON_BOLETA.has(pedido.estado) && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-secondary btn-sm btn-full"
+                                                onClick={() => setBoletaPedido(pedido)}
+                                            >
+                                                <ReceiptText size={15} />
+                                                <span>Ver Boleta</span>
+                                            </button>
+                                        )}
                                     </article>
                                 );
                             })}
                         </div>
                     )}
                 </section>
-
-                {/* Carrito lateral visible en escritorio */}
-                <aside className="card cart-panel cart-desktop">
-                    <div className="section-header" style={{ marginBottom: 0 }}>
-                        <h2 className="cart-heading">
-                            <ShoppingBag size={18} />
-                            <span>Tu pedido</span>
-                        </h2>
-                        <span className="cart-badge-count">
-                            {totalItemsCarrito}{" "}
-                            {totalItemsCarrito === 1 ? "ítem" : "ítems"}
-                        </span>
-                    </div>
-                    {contenidoCarrito}
-                </aside>
-            </div>
-
-            {/* Pedidos actuales de la mesa */}
-            <section className="orders-section">
-                <div className="section-header">
-                    <h2>Pedidos de {mesa ? mesa.numero_mesa : "la mesa"}</h2>
-                    {mesa && (
-                        <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            disabled={cargandoPedidos}
-                            onClick={() => cargarPedidosMesa(mesa.id)}
-                        >
-                            <RefreshCw size={14} />
-                            <span>{cargandoPedidos ? "Actualizando..." : "Actualizar"}</span>
-                        </button>
-                    )}
-                </div>
-
-                {!mesa ? (
-                    <div className="card empty-state">
-                        Valida una mesa QR para ver sus pedidos activos.
-                    </div>
-                ) : cargandoPedidos && pedidosMesa.length === 0 ? (
-                    <div className="card empty-state">Cargando pedidos de la mesa...</div>
-                ) : pedidosMesa.length === 0 ? (
-                    <div className="card empty-state">
-                        Aún no hay pedidos registrados para {mesa.numero_mesa}.
-                    </div>
-                ) : (
-                    <div className="orders-grid">
-                        {pedidosMesa.map((pedido) => (
-                            <article key={pedido.id} className="order-card">
-                                <div className="order-head">
-                                    <div>
-                                        <div className="order-id">
-                                            Pedido #{pedido.id}
-                                            {pedido.cliente_nombre
-                                                ? ` · ${pedido.cliente_nombre}`
-                                                : ""}
-                                        </div>
-                                        <div className="order-meta">
-                                            {formatearHora(pedido.creado_en)}
-                                        </div>
-                                    </div>
-                                    <span className={`badge badge-${pedido.estado}`}>
-                                        {ESTADO_LABELS[pedido.estado] || pedido.estado}
-                                    </span>
-                                </div>
-
-                                <ul className="order-items-list">
-                                    {(pedido.items || []).map((item) => (
-                                        <li key={item.id} className="order-item-row">
-                                            <div>
-                                                <strong>{item.cantidad}x</strong>{" "}
-                                                {mapaPlatos.get(Number(item.plato_id)) ||
-                                                    `Plato #${item.plato_id}`}
-                                                {item.observaciones && (
-                                                    <div className="order-item-note">
-                                                        Nota: {item.observaciones}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <span>{formatearPrecio(item.subtotal)}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-
-                                {pedido.notas && (
-                                    <div className="order-note-box">
-                                        <strong>Notas:</strong> {pedido.notas}
-                                    </div>
-                                )}
-
-                                <div className="order-footer">
-                                    <span>Total</span>
-                                    <span>{formatearPrecio(pedido.total)}</span>
-                                </div>
-
-                                {pedido.estado === "pendiente" && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-yape btn-sm btn-full"
-                                        onClick={() => setYapePedido(pedido)}
-                                    >
-                                        <QrCode size={15} />
-                                        <span>Pagar con Yape ({formatearPrecio(pedido.total)})</span>
-                                    </button>
-                                )}
-
-                                {pedido.estado === "pendiente_caja" && (
-                                    <div className="cash-notice-box">
-                                        <Banknote size={16} />
-                                        <span>
-                                            Acércate a <strong>Caja del primer piso</strong> para pagar{" "}
-                                            <strong>{formatearPrecio(pedido.total)}</strong> en efectivo y enviarlo a Cocina.
-                                        </span>
-                                    </div>
-                                )}
-
-                                {ESTADOS_CON_BOLETA.has(pedido.estado) && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-secondary btn-sm btn-full"
-                                        onClick={() => setBoletaPedido(pedido)}
-                                    >
-                                        <ReceiptText size={15} />
-                                        <span>Ver Boleta</span>
-                                    </button>
-                                )}
-                            </article>
-                        ))}
-                    </div>
-                )}
-            </section>
-
-            {/* Barra flotante de carrito mejorada para teléfono */}
-            {totalItemsCarrito > 0 && (
-                <div className="mobile-cart-bar-wrap">
-                    <button
-                        type="button"
-                        className="mobile-cart-bar mobile-cart-bar-amber"
-                        onClick={() => setCarritoMovilAbierto(true)}
-                    >
-                        <span className="mobile-cart-count">{totalItemsCarrito}</span>
-                        <span className="mobile-cart-label">
-                            <ShoppingBag size={16} />
-                            <span>Ver tu carrito</span>
-                        </span>
-                        <span className="mobile-cart-total">
-                            {formatearPrecio(totalCarrito)}
-                        </span>
-                    </button>
-                </div>
             )}
 
-            {/* Bottom Sheet Drawer del carrito en teléfono */}
-            {carritoMovilAbierto && (
-                <div
-                    className="cart-sheet-backdrop"
-                    onClick={() => setCarritoMovilAbierto(false)}
+            {/* Barra de navegación inferior fija para teléfono (tipo App nativa) */}
+            <nav className="cliente-bottom-nav" aria-label="Navegación principal móvil">
+                <button
+                    type="button"
+                    className={`bottom-nav-item ${seccionActiva === "carta" ? "active" : ""}`}
+                    onClick={() => cambiarSeccion("carta")}
                 >
-                    <div
-                        className="cart-sheet"
-                        onClick={(e) => e.stopPropagation()}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label="Tu pedido"
-                    >
-                        <div className="cart-sheet-handle" />
-                        <div className="section-header" style={{ marginBottom: "0.75rem" }}>
-                            <h2 className="cart-heading">
-                                <ShoppingBag size={18} />
-                                <span>Tu pedido ({totalItemsCarrito})</span>
-                            </h2>
-                            <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                onClick={() => setCarritoMovilAbierto(false)}
-                            >
-                                <X size={15} />
-                                <span>Cerrar</span>
-                            </button>
-                        </div>
-                        {contenidoCarrito}
-                    </div>
-                </div>
-            )}
+                    <UtensilsCrossed size={20} />
+                    <span>Carta</span>
+                </button>
 
-            {/* Botón flotante y modal del Mesero Virtual IA */}
-            <button
-                type="button"
-                className={`ia-fab ${totalItemsCarrito > 0 ? "ia-fab-raised" : ""}`}
-                onClick={() => setChatIaAbierto(true)}
-                aria-label="Abrir Asistente IA del restaurante"
-            >
-                <Bot size={18} strokeWidth={2} aria-hidden="true" />
-                <span>Mesero IA</span>
-            </button>
+                <button
+                    type="button"
+                    className={`bottom-nav-item ${seccionActiva === "carrito" ? "active" : ""}`}
+                    onClick={() => cambiarSeccion("carrito")}
+                >
+                    <span className="bottom-nav-icon-wrap">
+                        <ShoppingBag size={20} />
+                        {totalItemsCarrito > 0 && (
+                            <span className="bottom-nav-badge badge-amber">
+                                {totalItemsCarrito}
+                            </span>
+                        )}
+                    </span>
+                    <span>Carrito</span>
+                </button>
+
+                <button
+                    type="button"
+                    className={`bottom-nav-item ${seccionActiva === "pedidos" ? "active" : ""}`}
+                    onClick={() => cambiarSeccion("pedidos")}
+                >
+                    <span className="bottom-nav-icon-wrap">
+                        <ClipboardList size={20} />
+                        {pedidosActivosCount > 0 && (
+                            <span className="bottom-nav-badge badge-red">
+                                {pedidosActivosCount}
+                            </span>
+                        )}
+                    </span>
+                    <span>Mis Pedidos</span>
+                </button>
+
+                <button
+                    type="button"
+                    className={`bottom-nav-item ${chatIaAbierto ? "active" : ""}`}
+                    onClick={() => setChatIaAbierto(true)}
+                >
+                    <Bot size={20} />
+                    <span>Mesero IA</span>
+                </button>
+            </nav>
 
             <ChatIA
                 abierto={chatIaAbierto}
@@ -1144,7 +1406,7 @@ export default function VistaCliente({ codigoQrInicial }) {
                                 className="btn btn-dark btn-full"
                                 onClick={() => setEfectivoPedido(null)}
                             >
-                                Entendido, volver a mi mesa
+                                Ver mis pedidos
                             </button>
                         </div>
                     </div>

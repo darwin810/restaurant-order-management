@@ -154,8 +154,8 @@ export default function YapePagoModal({
                         <div className="yape-qr-frame">
                             {!qrError ? (
                                 <img
-                                    src="/qr-yape.png"
-                                    alt="QR de Yape del restaurante"
+                                    src="/qr-yape.jpg"
+                                    alt="QR de Yape — Yerson Darwin Mamani Mendoza"
                                     className="yape-qr-img"
                                     onError={() => setQrError(true)}
                                 />
@@ -164,7 +164,7 @@ export default function YapePagoModal({
                                     <QrCode size={42} strokeWidth={1.6} />
                                     <strong>QR de Yape pendiente</strong>
                                     <span>
-                                        Coloca tu imagen en <code>public/qr-yape.png</code>
+                                        Coloca tu imagen en <code>public/qr-yape.jpg</code>
                                     </span>
                                 </div>
                             )}

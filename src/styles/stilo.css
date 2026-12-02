@@ -3124,23 +3124,24 @@ textarea {
 }
 
 .yape-qr-frame {
-    width: 240px;
-    height: 240px;
+    width: 100%;
+    max-width: 260px;
     border-radius: 18px;
     border: 2px solid #e9d5ff;
-    background: #fff;
-    padding: 0.65rem;
+    background: #742284;
+    padding: 0;
+    overflow: hidden;
     display: grid;
     place-items: center;
-    box-shadow: 0 6px 20px rgba(116, 34, 132, 0.1);
+    box-shadow: 0 8px 24px rgba(116, 34, 132, 0.22);
 }
 
 .yape-qr-img {
     width: 100%;
-    height: 100%;
+    height: auto;
+    max-height: 320px;
     object-fit: contain;
     display: block;
-    border-radius: 10px;
 }
 
 .yape-qr-placeholder {
@@ -3408,12 +3409,16 @@ textarea {
         display: none;
     }
 
-    .mobile-cart-bar-wrap {
-        display: block;
+    .cliente-subnav-desktop {
+        display: none;
     }
 
-    .cliente-page.has-floating-cart {
-        padding-bottom: 5.5rem;
+    .cliente-bottom-nav {
+        display: grid;
+    }
+
+    .cliente-with-bottom-nav {
+        padding-bottom: 5.2rem;
     }
 
     .ia-fab-raised {
@@ -3559,6 +3564,261 @@ textarea {
     border-top: 1px dashed var(--border-strong);
 }
 
+/* Sub-navegación interna del Cliente (Escritorio + Bottom Nav Móvil) */
+.cliente-subnav-desktop {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.cliente-subtab {
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    color: var(--text);
+    padding: 0.48rem 0.92rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: all 0.15s ease;
+}
+
+.cliente-subtab:hover {
+    border-color: var(--brand-red);
+    color: var(--brand-red);
+}
+
+.cliente-subtab.active {
+    background: var(--brand-red);
+    border-color: var(--brand-red);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(164, 38, 38, 0.22);
+}
+
+.subtab-badge {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--dark);
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+}
+
+.cliente-subtab.active .subtab-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+}
+
+.subtab-badge.active-count {
+    background: #f97316;
+    color: #fff;
+}
+
+.cliente-dedicated-section {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.cart-dedicated-card {
+    max-width: 680px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+}
+
+.mis-pedidos-header-card {
+    background: linear-gradient(135deg, #fffaf5 0%, #ffffff 70%);
+    border-color: #f3e2ce;
+}
+
+/* Order Progress Stepper inside Mis Pedidos */
+.order-stepper {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.35rem;
+    padding: 0.55rem 0.65rem;
+    border-radius: 12px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+}
+
+.stepper-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.28rem;
+    position: relative;
+}
+
+.stepper-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--border-strong);
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stepper-step.done .stepper-dot {
+    background: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+}
+
+.stepper-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.stepper-step.done .stepper-label {
+    color: var(--dark);
+}
+
+/* Ordered Dish Rows with Photo Thumbnails */
+.ordered-dishes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    border-top: 1px dashed var(--border-strong);
+    border-bottom: 1px dashed var(--border-strong);
+    padding: 0.7rem 0;
+}
+
+.ordered-dish-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.ordered-dish-thumb-wrap {
+    width: 46px;
+    height: 46px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #fff7ed;
+    border: 1px solid #fde2b8;
+}
+
+.ordered-dish-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.ordered-dish-fallback {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    color: #d97706;
+    background: #ffedd5;
+}
+
+.ordered-dish-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.ordered-dish-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--dark);
+    line-height: 1.25;
+}
+
+.ordered-dish-sub {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--dark);
+    white-space: nowrap;
+}
+
+/* Native-style Mobile Bottom Navigation Bar */
+.cliente-bottom-nav {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 55;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+    padding: 0.45rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.2rem;
+}
+
+.bottom-nav-item {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 0.35rem 0.25rem;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.bottom-nav-item.active {
+    color: var(--brand-red);
+    background: #fff5f5;
+}
+
+.bottom-nav-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bottom-nav-badge {
+    position: absolute;
+    top: -6px;
+    right: -10px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 0.28rem;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 800;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.bottom-nav-badge.badge-amber {
+    background: #f97316;
+}
+
+.bottom-nav-badge.badge-red {
+    background: var(--brand-red);
+}
+
 /* Impresión automática de Boleta tipo Ticket Térmico 80mm */
 @media print {
     @page {
@@ -3577,7 +3837,8 @@ textarea {
     .app-footer,
     .no-print,
     .ia-fab,
-    .mobile-cart-bar-wrap {
+    .mobile-cart-bar-wrap,
+    .cliente-bottom-nav {
         display: none !important;
     }
 
