@@ -60,8 +60,9 @@ export default function MesaQRCard({ mesa, baseUrl, onAbrirMesa }) {
             </head>
             <body>
                 <div class="card">
+                    <img src="${window.location.origin}/logo-el-sazon.jpg" alt="El Sazón" style="width:130px;height:auto;margin-bottom:10px;" />
                     <h1>${mesa.numero_mesa}</h1>
-                    <p>Escanea el QR para ver la carta y hacer tu pedido</p>
+                    <p>Escanea el QR de <strong>El Sazón</strong> para ver la carta y pedir</p>
                     <img src="${qrDataUrl}" alt="QR ${mesa.numero_mesa}" />
                     <div class="code">${mesa.codigo_qr}</div>
                 </div>

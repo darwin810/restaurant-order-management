@@ -147,8 +147,8 @@ export default function ChatIA({
     onAgregarPlato,
 }) {
     const saludo = clienteNombre
-        ? `¡Hola ${clienteNombre}${mesaNombre ? `, bienvenido a ${mesaNombre}` : ""}!`
-        : `¡Hola${mesaNombre ? `, bienvenido a ${mesaNombre}` : ""}!`;
+        ? `¡Hola ${clienteNombre}${mesaNombre ? `, bienvenido a El Sazón (${mesaNombre})` : ", bienvenido a El Sazón"}!`
+        : `¡Hola${mesaNombre ? `, bienvenido a El Sazón (${mesaNombre})` : ", bienvenido a El Sazón"}!`;
 
     const [mensajes, setMensajes] = useState([
         {
@@ -241,7 +241,7 @@ export default function ChatIA({
                             <Bot size={20} strokeWidth={2} />
                         </div>
                         <div>
-                            <h3 className="ia-title">Asistente del restaurante</h3>
+                            <h3 className="ia-title">Asistente de El Sazón</h3>
                             <p className="ia-subtitle">
                                 Mesero virtual IA · Menú e ingredientes en vivo
                             </p>

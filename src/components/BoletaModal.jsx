@@ -75,7 +75,8 @@ export default function BoletaModal({ pedido, mapaPlatos, numeroMesaFallback, on
             </head>
             <body>
                 <div class="center">
-                    <h1>RESTAURANTE INTE</h1>
+                    <img src="${window.location.origin}/logo-el-sazon.jpg" alt="El Sazón" style="width:110px;height:auto;margin-bottom:6px;" />
+                    <h1>EL SAZÓN</h1>
                     <div>BOLETA DE VENTA ELECTRÓNICA</div>
                     <div><strong>${serieNumero}</strong></div>
                 </div>
@@ -144,7 +145,12 @@ export default function BoletaModal({ pedido, mapaPlatos, numeroMesaFallback, on
 
                 <div className="boleta-body">
                     <div className="boleta-brand">
-                        <strong>RESTAURANTE INTE</strong>
+                        <img
+                            src="/logo-el-sazon.jpg"
+                            alt="Logo El Sazón"
+                            className="boleta-logo-img"
+                        />
+                        <strong>EL SAZÓN</strong>
                         <span>Comprobante Electrónico · {serieNumero}</span>
                     </div>
 

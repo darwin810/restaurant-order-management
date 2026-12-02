@@ -7,7 +7,9 @@
     "dev": "nodemon -e ts,json --exec tsx server.ts",
     "start": "tsx server.ts",
     "dev:front": "vite",
+    "build": "vite build",
     "build:front": "vite build",
+    "vercel-build": "vite build",
     "dev:ia": ".\\ia\\venv\\Scripts\\uvicorn.exe main:app --app-dir ia --host 127.0.0.1 --port 8000"
   },
   "keywords": [],

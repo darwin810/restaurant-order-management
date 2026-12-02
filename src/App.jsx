@@ -74,10 +74,22 @@ export default function App() {
         <div className="app-shell">
             <header className="topbar">
                 <div className="topbar-inner">
-                    <div className="brand" onClick={() => cambiarVista("cliente")} role="button" tabIndex={0}>
-                        <span className="brand-wordmark">
-                            Restaurante<span className="brand-dot">.</span>
-                        </span>
+                    <div
+                        className="brand"
+                        onClick={() => cambiarVista("cliente")}
+                        role="button"
+                        tabIndex={0}
+                        aria-label="Ir al inicio de El Sazón"
+                    >
+                        <img
+                            src="/logo-el-sazon.jpg"
+                            alt="Logo El Sazón"
+                            className="brand-logo-img"
+                        />
+                        <div className="brand-text-group">
+                            <span className="brand-name">El Sazón</span>
+                            <span className="brand-tagline">Gourmet · Pedidos QR</span>
+                        </div>
                     </div>
 
                     {/* Navegación de roles en escritorio */}
@@ -144,6 +156,10 @@ export default function App() {
                     <VistaAdmin onAbrirMesaCliente={abrirMesaEnCliente} />
                 )}
             </main>
+
+            <footer className="app-footer">
+                <span>El Sazón · Gourmet · Sistema de Pedidos QR</span>
+            </footer>
         </div>
     );
 }

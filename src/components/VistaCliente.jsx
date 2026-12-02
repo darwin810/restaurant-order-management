@@ -16,7 +16,6 @@ import {
     Trash2,
     User,
     Users,
-    UtensilsCrossed,
     X,
 } from "lucide-react";
 import {
@@ -638,13 +637,13 @@ export default function VistaCliente({ codigoQrInicial }) {
             {/* Layout principal: Carta estilo Most Ordered Food Menu + Carrito lateral en escritorio */}
             <div className="cliente-grid">
                 <section className="menu-showcase">
-                    {/* Título principal estilo referencia */}
+                    {/* Título principal con marca El Sazón */}
                     <div className="catalog-header">
                         <h2 className="catalog-title">
-                            Nuestra Carta <span className="catalog-title-accent">del Día</span>
+                            Carta de <span className="catalog-title-accent">El Sazón</span>
                         </h2>
                         <p className="catalog-subtitle">
-                            Platos preparados al momento para {mesa ? mesa.numero_mesa : "tu mesa"}
+                            Platos gourmet preparados al momento para {mesa ? mesa.numero_mesa : "tu mesa"}
                         </p>
 
                         <div className="catalog-search-wrap">
@@ -959,8 +958,12 @@ export default function VistaCliente({ codigoQrInicial }) {
                         aria-labelledby="welcome-mesa-title"
                     >
                         <div className="welcome-top">
-                            <div className="welcome-icon">
-                                <UtensilsCrossed size={24} strokeWidth={2} />
+                            <div className="welcome-logo-box">
+                                <img
+                                    src="/logo-el-sazon.jpg"
+                                    alt="Logo El Sazón"
+                                    className="welcome-logo-img"
+                                />
                             </div>
                             <span className="welcome-mesa-badge">
                                 <QrCode size={13} />
@@ -969,10 +972,10 @@ export default function VistaCliente({ codigoQrInicial }) {
                                 </span>
                             </span>
                             <h2 id="welcome-mesa-title" className="welcome-title">
-                                ¡Bienvenido a {mesa.numero_mesa}!
+                                ¡Bienvenido a El Sazón!
                             </h2>
                             <p className="welcome-subtitle">
-                                Ingresa tu DNI y nombre para identificar tu pedido y emitir tu boleta automáticamente.
+                                Estás en <strong>{mesa.numero_mesa}</strong>. Ingresa tu DNI y nombre para identificar tu pedido y emitir tu boleta automáticamente.
                             </p>
                         </div>
 

@@ -1,19 +1,22 @@
 :root {
     --bg: #ffffff;
-    --bg-soft: #f8f9fa;
+    --bg-soft: #faf9f7;
     --surface: #ffffff;
-    --surface-muted: #f3f5f7;
-    --ice: #e7f9fd;
-    --ice-strong: #c9f0fa;
-    --border: #e9ecef;
-    --border-strong: #d8dee6;
-    --text: #0f172a;
+    --surface-muted: #f4f1ec;
+    --ice: #fff7ed;
+    --ice-strong: #ffedd5;
+    --brand-red: #a42626;
+    --brand-red-dark: #881d1d;
+    --brand-orange: #e07b1c;
+    --border: #ebe5dc;
+    --border-strong: #ddd4c8;
+    --text: #18181b;
     --text-muted: #64748b;
-    --dark: #000000;
-    --dark-hover: #1f2937;
-    --primary: #ea580c;
-    --primary-hover: #c2410c;
-    --primary-soft: #fff7ed;
+    --dark: #111827;
+    --dark-hover: #27272a;
+    --primary: #a42626;
+    --primary-hover: #881d1d;
+    --primary-soft: #fef2f2;
     --success: #15803d;
     --success-soft: #dcfce7;
     --warning: #b45309;
@@ -26,8 +29,8 @@
     --danger-soft: #fee2e2;
     --radius: 20px;
     --radius-sm: 12px;
-    --shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
-    --shadow-hover: 0 12px 28px rgba(15, 23, 42, 0.09);
+    --shadow: 0 4px 20px rgba(24, 24, 27, 0.05);
+    --shadow-hover: 0 12px 28px rgba(24, 24, 27, 0.09);
 }
 
 * {
@@ -86,20 +89,49 @@ textarea {
 .brand {
     display: flex;
     align-items: center;
+    gap: 0.65rem;
     cursor: pointer;
     user-select: none;
 }
 
-.brand-wordmark {
-    font-family: "Lobster", Georgia, serif;
-    font-size: 1.65rem;
-    color: var(--dark);
-    letter-spacing: 0.01em;
-    line-height: 1;
+.brand-logo-img {
+    height: 44px;
+    width: auto;
+    max-width: 118px;
+    object-fit: contain;
+    display: block;
+    border-radius: 8px;
 }
 
-.brand-dot {
-    color: var(--primary);
+.brand-text-group {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+}
+
+.brand-name {
+    font-family: "Lobster", Georgia, serif;
+    font-size: 1.38rem;
+    color: var(--brand-red);
+    letter-spacing: 0.01em;
+}
+
+.brand-tagline {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.app-footer {
+    text-align: center;
+    padding: 1.25rem 1rem 2rem;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border);
+    background: var(--bg-soft);
 }
 
 .nav-tabs {
@@ -298,8 +330,8 @@ textarea {
 }
 
 .badge-pagado {
-    background: #e2e8f0;
-    color: #334155;
+    background: #ccfbf1;
+    color: #0f766e;
 }
 
 .badge-cancelado {
@@ -680,7 +712,7 @@ textarea {
 }
 
 .catalog-title-accent {
-    color: #f59e0b;
+    color: var(--brand-red);
 }
 
 .catalog-subtitle {
@@ -852,7 +884,7 @@ textarea {
     padding-top: 0.25rem;
     font-size: 1.12rem;
     font-weight: 800;
-    color: #e11d48;
+    color: var(--brand-red);
     letter-spacing: -0.02em;
 }
 
@@ -2851,6 +2883,41 @@ textarea {
     border-radius: 24px;
     overflow: hidden;
     box-shadow: 0 24px 56px rgba(15, 23, 42, 0.28);
+    animation: modalPopIn 0.2s ease-out;
+}
+
+@keyframes modalPopIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.welcome-logo-box {
+    background: #ffffff;
+    border: 1.5px solid #fed7aa;
+    border-radius: 18px;
+    padding: 0.55rem 1.1rem;
+    box-shadow: 0 8px 20px rgba(164, 38, 38, 0.1);
+}
+
+.welcome-logo-img {
+    height: 64px;
+    width: auto;
+    display: block;
+    object-fit: contain;
+}
+
+.boleta-logo-img {
+    height: 52px;
+    width: auto;
+    margin: 0 auto 0.2rem;
+    display: block;
+    object-fit: contain;
 }
 
 .welcome-top {
@@ -3374,7 +3441,19 @@ textarea {
 /* Compact phone screen (< 640px) */
 @media (max-width: 640px) {
     .topbar-inner {
-        padding: 0.72rem 0.9rem;
+        padding: 0.65rem 0.9rem;
+    }
+
+    .brand-logo-img {
+        height: 36px;
+    }
+
+    .brand-name {
+        font-size: 1.18rem;
+    }
+
+    .brand-tagline {
+        display: none;
     }
 
     .main-content {

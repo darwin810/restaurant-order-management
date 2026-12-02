@@ -12,7 +12,7 @@ import {
 } from "../services/api";
 import MesaQRCard from "./MesaQRCard";
 
-const DEFAULT_LAN_ORIGIN = "http://192.168.1.15:5173";
+const DEFAULT_LAN_ORIGIN = "http://10.131.189.144:5173";
 
 function formatearPrecio(valor) {
     return `S/ ${(Number(valor) || 0).toFixed(2)}`;
