@@ -66,9 +66,10 @@ export async function confirmarPagoYapePorMonto(monto: number) {
 
         const pedidoRes = await client.query(
             `
-            SELECT id, mesa_id, cliente_nombre, cliente_dni, estado, total, notas, creado_en
+            SELECT id, mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas, creado_en
             FROM pedidos
             WHERE estado = 'pendiente'
+              AND pagado = FALSE
               AND total = $1::numeric(10,2)
             ORDER BY id DESC
             LIMIT 1
@@ -86,9 +87,11 @@ export async function confirmarPagoYapePorMonto(monto: number) {
         const updateRes = await client.query(
             `
             UPDATE pedidos
-            SET estado = 'pagado'
+            SET estado = 'pagado',
+                pagado = TRUE,
+                metodo_pago = 'yape'
             WHERE id = $1
-            RETURNING id, mesa_id, cliente_nombre, cliente_dni, estado, total, notas, creado_en
+            RETURNING id, mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas, creado_en
             `,
             [pedidoEncontrado.id]
         );

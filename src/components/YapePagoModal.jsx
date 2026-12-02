@@ -32,7 +32,8 @@ export default function YapePagoModal({
     }, [pedido]);
 
     const pagado = Boolean(
-        pedidoActual && ESTADOS_PAGADOS.has(pedidoActual.estado)
+        pedidoActual &&
+            (Boolean(pedidoActual.pagado) || ESTADOS_PAGADOS.has(pedidoActual.estado))
     );
 
     useEffect(() => {

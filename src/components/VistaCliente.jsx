@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ArrowRight,
+    Banknote,
     Bot,
     Check,
     IdCard,
@@ -12,6 +13,7 @@ import {
     RefreshCw,
     Search,
     ShoppingBag,
+    Smartphone,
     Sparkles,
     Trash2,
     User,
@@ -30,7 +32,8 @@ import BoletaModal from "./BoletaModal";
 import YapePagoModal from "./YapePagoModal";
 
 const ESTADO_LABELS = {
-    pendiente: "Pendiente de pago",
+    pendiente: "Pendiente · Yape",
+    pendiente_caja: "Pendiente en Caja",
     pagado: "Pagado · En cocina",
     en_preparacion: "En preparación",
     listo: "Listo para entregar",
@@ -127,6 +130,8 @@ export default function VistaCliente({ codigoQrInicial }) {
 
     const [boletaPedido, setBoletaPedido] = useState(null);
     const [yapePedido, setYapePedido] = useState(null);
+    const [efectivoPedido, setEfectivoPedido] = useState(null);
+    const [metodoEnviando, setMetodoEnviando] = useState("");
     const [chatIaAbierto, setChatIaAbierto] = useState(false);
 
     const [mesa, setMesa] = useState(null);
@@ -364,19 +369,21 @@ export default function VistaCliente({ codigoQrInicial }) {
         setModalNombreAbierto(true);
     };
 
-    const enviarPedido = async () => {
+    const enviarPedido = async (metodoPago = "yape") => {
         if (!mesa || carrito.length === 0) return;
         if (!clienteNombre.trim() || !/^\d{8}$/.test(clienteDni)) {
             setModalNombreAbierto(true);
             return;
         }
         setEnviando(true);
+        setMetodoEnviando(metodoPago);
         setFeedback(null);
         try {
             const payload = {
                 mesa_id: mesa.id,
                 cliente_nombre: clienteNombre.trim(),
                 cliente_dni: clienteDni.trim(),
+                metodo_pago: metodoPago,
                 notas: notasPedido.trim() || undefined,
                 items: carrito.map((item) => ({
                     plato_id: item.plato_id,
@@ -389,16 +396,26 @@ export default function VistaCliente({ codigoQrInicial }) {
             setCarrito([]);
             setNotasPedido("");
             setCarritoMovilAbierto(false);
-            setYapePedido(creado);
-            setFeedback({
-                type: "success",
-                message: `Pedido #${creado.id} registrado (${formatearPrecio(creado.total)}). Escanea el QR de Yape o confirma en caja para enviarlo a cocina.`,
-            });
+
+            if (metodoPago === "efectivo") {
+                setEfectivoPedido(creado);
+                setFeedback({
+                    type: "success",
+                    message: `Pedido #${creado.id} registrado en Efectivo (${formatearPrecio(creado.total)}). Acércate a Caja del primer piso para cancelar y enviarlo a Cocina.`,
+                });
+            } else {
+                setYapePedido(creado);
+                setFeedback({
+                    type: "success",
+                    message: `Pedido #${creado.id} registrado (${formatearPrecio(creado.total)}). Escanea el QR de Yape para confirmar automáticamente.`,
+                });
+            }
             await cargarPedidosMesa(mesa.id);
         } catch (err) {
             setFeedback({ type: "error", message: err.message });
         } finally {
             setEnviando(false);
+            setMetodoEnviando("");
         }
     };
 
@@ -522,19 +539,37 @@ export default function VistaCliente({ codigoQrInicial }) {
                             </div>
                         </div>
 
-                        <button
-                            type="button"
-                            className="btn btn-amber btn-full"
-                            disabled={!mesa || enviando}
-                            onClick={enviarPedido}
-                        >
-                            <ShoppingBag size={17} />
-                            <span>
-                                {enviando
-                                    ? "Registrando pedido..."
-                                    : `Confirmar pedido · ${formatearPrecio(totalCarrito)}`}
-                            </span>
-                        </button>
+                        <div className="cart-pay-title">Elige cómo pagar para enviar a Cocina:</div>
+
+                        <div className="cart-pay-actions">
+                            <button
+                                type="button"
+                                className="btn btn-yape btn-full"
+                                disabled={!mesa || enviando}
+                                onClick={() => enviarPedido("yape")}
+                            >
+                                <Smartphone size={17} />
+                                <span>
+                                    {enviando && metodoEnviando === "yape"
+                                        ? "Generando pago Yape..."
+                                        : `Pagar con Yape · ${formatearPrecio(totalCarrito)}`}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="btn btn-amber btn-full"
+                                disabled={!mesa || enviando}
+                                onClick={() => enviarPedido("efectivo")}
+                            >
+                                <Banknote size={17} />
+                                <span>
+                                    {enviando && metodoEnviando === "efectivo"
+                                        ? "Registrando pedido..."
+                                        : "Pagar en Efectivo en Caja"}
+                                </span>
+                            </button>
+                        </div>
 
                         <button
                             type="button"
@@ -859,6 +894,16 @@ export default function VistaCliente({ codigoQrInicial }) {
                                     </button>
                                 )}
 
+                                {pedido.estado === "pendiente_caja" && (
+                                    <div className="cash-notice-box">
+                                        <Banknote size={16} />
+                                        <span>
+                                            Acércate a <strong>Caja del primer piso</strong> para pagar{" "}
+                                            <strong>{formatearPrecio(pedido.total)}</strong> en efectivo y enviarlo a Cocina.
+                                        </span>
+                                    </div>
+                                )}
+
                                 {ESTADOS_CON_BOLETA.has(pedido.estado) && (
                                     <button
                                         type="button"
@@ -1063,6 +1108,45 @@ export default function VistaCliente({ codigoQrInicial }) {
                                 </button>
                             )}
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal de aviso cuando elige Pagar en Efectivo en Caja */}
+            {efectivoPedido && (
+                <div
+                    className="welcome-backdrop"
+                    onClick={() => setEfectivoPedido(null)}
+                >
+                    <div
+                        className="welcome-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Pago en Efectivo en Caja"
+                    >
+                        <div className="welcome-top">
+                            <div className="welcome-icon">
+                                <Banknote size={26} />
+                            </div>
+                            <span className="welcome-mesa-badge">
+                                Pedido #{efectivoPedido.id} · {mesa?.numero_mesa}
+                            </span>
+                            <h2 className="welcome-title">Acércate a Caja del 1er piso</h2>
+                            <p className="welcome-subtitle">
+                                Indica tu número de pedido <strong>#{efectivoPedido.id}</strong> y cancela{" "}
+                                <strong>{formatearPrecio(efectivoPedido.total)}</strong> en efectivo. Apenas Caja confirme el cobro, tu pedido pasará automáticamente a Cocina.
+                            </p>
+                        </div>
+                        <div className="welcome-form">
+                            <button
+                                type="button"
+                                className="btn btn-dark btn-full"
+                                onClick={() => setEfectivoPedido(null)}
+                            >
+                                Entendido, volver a mi mesa
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

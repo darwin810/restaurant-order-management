@@ -2,6 +2,7 @@ import pool from "../config/db";
 
 export const ESTADOS_PEDIDO_VALIDOS = [
     "pendiente",
+    "pendiente_caja",
     "en_preparacion",
     "listo",
     "entregado",
@@ -10,6 +11,9 @@ export const ESTADOS_PEDIDO_VALIDOS = [
 ] as const;
 
 export type EstadoPedido = (typeof ESTADOS_PEDIDO_VALIDOS)[number];
+
+export const METODOS_PAGO_VALIDOS = ["yape", "efectivo"] as const;
+export type MetodoPago = (typeof METODOS_PAGO_VALIDOS)[number];
 
 export interface ItemPedidoInput {
     plato_id: number;
@@ -33,7 +37,9 @@ export interface PedidoCreado {
     mesa_id: number;
     cliente_nombre: string | null;
     cliente_dni: string | null;
-    estado: string;
+    metodo_pago: MetodoPago;
+    pagado: boolean;
+    estado: EstadoPedido;
     total: string;
     notas: string | null;
     creado_en: string;
@@ -55,7 +61,8 @@ export async function crearPedido(
     items: ItemPedidoInput[],
     notas?: string | null,
     clienteNombre?: string | null,
-    clienteDni?: string | null
+    clienteDni?: string | null,
+    metodoPago: MetodoPago = "yape"
 ): Promise<PedidoCreado> {
     const client = await pool.connect();
     try {
@@ -98,13 +105,16 @@ export async function crearPedido(
                 ? clienteDni.trim()
                 : null;
 
+        const estadoInicial: EstadoPedido =
+            metodoPago === "efectivo" ? "pendiente_caja" : "pendiente";
+
         const pedidoRes = await client.query(
             `
-            INSERT INTO pedidos (mesa_id, cliente_nombre, cliente_dni, estado, total, notas)
-            VALUES ($1, $2, $3, 'pendiente', $4, $5)
-            RETURNING id, mesa_id, cliente_nombre, cliente_dni, estado, total, notas, creado_en
+            INSERT INTO pedidos (mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas)
+            VALUES ($1, $2, $3, $4, FALSE, $5, $6, $7)
+            RETURNING id, mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas, creado_en
             `,
-            [mesaId, nombreLimpio, dniLimpio, total.toFixed(2), notasLimpias]
+            [mesaId, nombreLimpio, dniLimpio, metodoPago, estadoInicial, total.toFixed(2), notasLimpias]
         );
         const pedido = pedidoRes.rows[0];
 
@@ -152,6 +162,8 @@ export async function listarPedidos(estado?: EstadoPedido) {
             p.mesa_id,
             p.cliente_nombre,
             p.cliente_dni,
+            p.metodo_pago,
+            p.pagado,
             m.numero_mesa,
             m.codigo_qr,
             p.estado,
@@ -177,7 +189,7 @@ export async function listarPedidos(estado?: EstadoPedido) {
         INNER JOIN mesas m ON m.id = p.mesa_id
         LEFT JOIN detalle_pedidos d ON d.pedido_id = p.id
         ${whereClause}
-        GROUP BY p.id, p.mesa_id, p.cliente_nombre, p.cliente_dni, m.numero_mesa, m.codigo_qr, p.estado, p.total, p.notas, p.creado_en
+        GROUP BY p.id, p.mesa_id, p.cliente_nombre, p.cliente_dni, p.metodo_pago, p.pagado, m.numero_mesa, m.codigo_qr, p.estado, p.total, p.notas, p.creado_en
         ORDER BY p.id ASC
         `,
         params
@@ -193,6 +205,8 @@ export async function listarPedidosPorMesa(mesaId: number) {
             p.mesa_id,
             p.cliente_nombre,
             p.cliente_dni,
+            p.metodo_pago,
+            p.pagado,
             p.estado,
             p.total,
             p.notas,
@@ -215,7 +229,7 @@ export async function listarPedidosPorMesa(mesaId: number) {
         FROM pedidos p
         LEFT JOIN detalle_pedidos d ON d.pedido_id = p.id
         WHERE p.mesa_id = $1
-        GROUP BY p.id, p.mesa_id, p.cliente_nombre, p.cliente_dni, p.estado, p.total, p.notas, p.creado_en
+        GROUP BY p.id, p.mesa_id, p.cliente_nombre, p.cliente_dni, p.metodo_pago, p.pagado, p.estado, p.total, p.notas, p.creado_en
         ORDER BY p.id DESC
         `,
         [mesaId]
@@ -225,6 +239,7 @@ export async function listarPedidosPorMesa(mesaId: number) {
 
 const TRANSICIONES_PERMITIDAS: Record<EstadoPedido, readonly EstadoPedido[]> = {
     pendiente: ["pagado", "cancelado"],
+    pendiente_caja: ["pagado", "cancelado"],
     pagado: ["en_preparacion", "listo", "entregado", "cancelado"],
     en_preparacion: ["listo", "entregado", "cancelado"],
     listo: ["entregado", "cancelado"],
@@ -234,7 +249,7 @@ const TRANSICIONES_PERMITIDAS: Record<EstadoPedido, readonly EstadoPedido[]> = {
 
 export async function actualizarEstadoPedido(id: number, estado: EstadoPedido) {
     const actualRes = await pool.query(
-        `SELECT id, estado FROM pedidos WHERE id = $1 LIMIT 1`,
+        `SELECT id, estado, pagado FROM pedidos WHERE id = $1 LIMIT 1`,
         [id]
     );
     if (actualRes.rows.length === 0) {
@@ -244,7 +259,7 @@ export async function actualizarEstadoPedido(id: number, estado: EstadoPedido) {
     const estadoActual = actualRes.rows[0].estado as EstadoPedido;
     if (estadoActual === estado) {
         const mismoRes = await pool.query(
-            `SELECT id, mesa_id, cliente_nombre, cliente_dni, estado, total, notas, creado_en FROM pedidos WHERE id = $1`,
+            `SELECT id, mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas, creado_en FROM pedidos WHERE id = $1`,
             [id]
         );
         return mismoRes.rows[0] ?? null;
@@ -253,11 +268,11 @@ export async function actualizarEstadoPedido(id: number, estado: EstadoPedido) {
     const permitidos = TRANSICIONES_PERMITIDAS[estadoActual] || [];
     if (!permitidos.includes(estado)) {
         if (
-            estadoActual === "pendiente" &&
+            (estadoActual === "pendiente" || estadoActual === "pendiente_caja") &&
             (estado === "en_preparacion" || estado === "listo" || estado === "entregado")
         ) {
             throw new PedidoError(
-                "El pedido está pendiente de pago. Debe confirmarse el pago en caja antes de pasar a cocina.",
+                "El pedido está pendiente de pago. Debe confirmarse por Yape o en caja antes de pasar a cocina.",
                 400
             );
         }
@@ -267,14 +282,17 @@ export async function actualizarEstadoPedido(id: number, estado: EstadoPedido) {
         );
     }
 
+    const marcarPagado = estado === "pagado" || Boolean(actualRes.rows[0].pagado);
+
     const result = await pool.query(
         `
         UPDATE pedidos
-        SET estado = $1
-        WHERE id = $2
-        RETURNING id, mesa_id, cliente_nombre, cliente_dni, estado, total, notas, creado_en
+        SET estado = $1,
+            pagado = $2
+        WHERE id = $3
+        RETURNING id, mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas, creado_en
         `,
-        [estado, id]
+        [estado, marcarPagado, id]
     );
     return result.rows[0] ?? null;
 }

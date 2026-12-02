@@ -5,7 +5,9 @@ import {
     listarPedidosPorMesa,
     actualizarEstadoPedido,
     ESTADOS_PEDIDO_VALIDOS,
+    METODOS_PAGO_VALIDOS,
     EstadoPedido,
+    MetodoPago,
     ItemPedidoInput,
     PedidoError,
 } from "../services/pedidoservice";
@@ -17,6 +19,19 @@ export async function postPedido(req: Request, res: Response) {
         const notas = req.body?.notas;
         const clienteNombre = req.body?.cliente_nombre;
         const clienteDni = req.body?.cliente_dni;
+        const metodoPagoRaw = req.body?.metodo_pago;
+
+        let metodoPago: MetodoPago = "yape";
+        if (metodoPagoRaw !== undefined && metodoPagoRaw !== null && metodoPagoRaw !== "") {
+            const metodoLimpio =
+                typeof metodoPagoRaw === "string" ? metodoPagoRaw.trim().toLowerCase() : "";
+            if (!METODOS_PAGO_VALIDOS.includes(metodoLimpio as MetodoPago)) {
+                return res.status(400).json({
+                    error: `metodo_pago inválido. Usa: ${METODOS_PAGO_VALIDOS.join(", ")}`,
+                });
+            }
+            metodoPago = metodoLimpio as MetodoPago;
+        }
 
         if (!Number.isInteger(mesaId) || mesaId <= 0) {
             return res.status(400).json({
@@ -137,7 +152,8 @@ export async function postPedido(req: Request, res: Response) {
             itemsValidados,
             notas ?? null,
             clienteNombre ?? null,
-            clienteDni ?? null
+            clienteDni ?? null,
+            metodoPago
         );
         return res.status(201).json(pedidoCreado);
     } catch (error: any) {

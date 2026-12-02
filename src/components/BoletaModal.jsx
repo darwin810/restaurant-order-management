@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Printer, ReceiptText, X } from "lucide-react";
 
 function formatearPrecio(valor) {
@@ -17,7 +17,32 @@ function formatearFechaHora(fechaIso) {
     });
 }
 
-export default function BoletaModal({ pedido, mapaPlatos, numeroMesaFallback, onCerrar }) {
+function labelMetodoPago(metodo) {
+    if (metodo === "efectivo") return "Efectivo";
+    if (metodo === "yape") return "Yape";
+    return "Efectivo";
+}
+
+export default function BoletaModal({
+    pedido,
+    mapaPlatos,
+    numeroMesaFallback,
+    autoPrint = false,
+    onCerrar,
+}) {
+    const yaImprimioRef = useRef(null);
+
+    useEffect(() => {
+        if (!pedido || !autoPrint) return;
+        if (yaImprimioRef.current === pedido.id) return;
+        yaImprimioRef.current = pedido.id;
+
+        const timer = window.setTimeout(() => {
+            window.print();
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [pedido, autoPrint]);
+
     if (!pedido) return null;
 
     const serieNumero = `B001-${String(pedido.id).padStart(6, "0")}`;
@@ -27,6 +52,7 @@ export default function BoletaModal({ pedido, mapaPlatos, numeroMesaFallback, on
     const mesaLabel = pedido.numero_mesa || numeroMesaFallback || `Mesa #${pedido.mesa_id}`;
     const nombreCliente = pedido.cliente_nombre || "Clientes Varios";
     const dniCliente = pedido.cliente_dni || "Sin documento";
+    const metodoLabel = labelMetodoPago(pedido.metodo_pago);
     const fechaEmision = formatearFechaHora(pedido.creado_en);
 
     const resolverNombrePlato = (platoId) => {
@@ -37,93 +63,19 @@ export default function BoletaModal({ pedido, mapaPlatos, numeroMesaFallback, on
     };
 
     const imprimirBoleta = () => {
-        const w = window.open("", "_blank", "width=380,height=640");
-        if (!w) return;
-
-        const filasHtml = (pedido.items || [])
-            .map((item) => {
-                const nombre = resolverNombrePlato(item.plato_id);
-                return `
-                    <tr>
-                        <td>${item.cantidad}</td>
-                        <td>${nombre}</td>
-                        <td style="text-align:right">${Number(item.precio_unitario).toFixed(2)}</td>
-                        <td style="text-align:right">${Number(item.subtotal).toFixed(2)}</td>
-                    </tr>
-                `;
-            })
-            .join("");
-
-        w.document.write(`
-            <!doctype html>
-            <html lang="es">
-            <head>
-                <meta charset="utf-8" />
-                <title>Boleta ${serieNumero}</title>
-                <style>
-                    body { font-family: "Courier New", monospace; width: 300px; margin: 0 auto; padding: 16px; color: #111; font-size: 12px; }
-                    .center { text-align: center; }
-                    h1 { margin: 0; font-size: 16px; }
-                    .line { border-top: 1px dashed #333; margin: 10px 0; }
-                    .meta p { margin: 3px 0; }
-                    table { width: 100%; border-collapse: collapse; margin: 8px 0; }
-                    th, td { padding: 3px 2px; font-size: 11px; vertical-align: top; }
-                    th { border-bottom: 1px dashed #333; text-align: left; }
-                    .totals p { display: flex; justify-content: space-between; margin: 4px 0; }
-                    .grand { font-size: 14px; font-weight: bold; }
-                </style>
-            </head>
-            <body>
-                <div class="center">
-                    <img src="${window.location.origin}/logo-el-sazon.jpg" alt="El Sazón" style="width:110px;height:auto;margin-bottom:6px;" />
-                    <h1>EL SAZÓN</h1>
-                    <div>BOLETA DE VENTA ELECTRÓNICA</div>
-                    <div><strong>${serieNumero}</strong></div>
-                </div>
-                <div class="line"></div>
-                <div class="meta">
-                    <p><strong>Fecha:</strong> ${fechaEmision}</p>
-                    <p><strong>Mesa:</strong> ${mesaLabel}</p>
-                    <p><strong>Cliente:</strong> ${nombreCliente}</p>
-                    <p><strong>DNI/RUC:</strong> ${dniCliente}</p>
-                </div>
-                <div class="line"></div>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Cant</th>
-                            <th>Descripción</th>
-                            <th style="text-align:right">P.U.</th>
-                            <th style="text-align:right">Imp.</th>
-                        </tr>
-                    </thead>
-                    <tbody>${filasHtml}</tbody>
-                </table>
-                <div class="line"></div>
-                <div class="totals">
-                    <p><span>OP. GRAVADA:</span><span>S/ ${opGravada.toFixed(2)}</span></p>
-                    <p><span>IGV (18%):</span><span>S/ ${igv.toFixed(2)}</span></p>
-                    <p class="grand"><span>TOTAL:</span><span>S/ ${total.toFixed(2)}</span></p>
-                </div>
-                <div class="line"></div>
-                <div class="center">¡Gracias por su preferencia!</div>
-                <script>window.onload = function() { window.print(); };</script>
-            </body>
-            </html>
-        `);
-        w.document.close();
+        window.print();
     };
 
     return (
-        <div className="welcome-backdrop" onClick={onCerrar}>
+        <div className="welcome-backdrop boleta-print-backdrop" onClick={onCerrar}>
             <div
-                className="boleta-modal"
+                className="boleta-modal boleta-print-root"
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Boleta de venta ${serieNumero}`}
             >
-                <div className="boleta-header">
+                <div className="boleta-header no-print">
                     <div className="boleta-header-left">
                         <div className="boleta-icon">
                             <ReceiptText size={20} />
@@ -151,10 +103,18 @@ export default function BoletaModal({ pedido, mapaPlatos, numeroMesaFallback, on
                             className="boleta-logo-img"
                         />
                         <strong>EL SAZÓN</strong>
-                        <span>Comprobante Electrónico · {serieNumero}</span>
+                        <span>BOLETA DE VENTA ELECTRÓNICA · {serieNumero}</span>
                     </div>
 
                     <div className="boleta-meta-grid">
+                        <div>
+                            <span className="boleta-meta-label">Pedido</span>
+                            <strong>#{pedido.id}</strong>
+                        </div>
+                        <div>
+                            <span className="boleta-meta-label">Mesa</span>
+                            <strong>{mesaLabel}</strong>
+                        </div>
                         <div>
                             <span className="boleta-meta-label">Cliente</span>
                             <strong>{nombreCliente}</strong>
@@ -164,12 +124,12 @@ export default function BoletaModal({ pedido, mapaPlatos, numeroMesaFallback, on
                             <strong>{dniCliente}</strong>
                         </div>
                         <div>
-                            <span className="boleta-meta-label">Mesa</span>
-                            <strong>{mesaLabel}</strong>
+                            <span className="boleta-meta-label">Fecha y hora</span>
+                            <strong>{fechaEmision}</strong>
                         </div>
                         <div>
-                            <span className="boleta-meta-label">Emisión</span>
-                            <strong>{fechaEmision}</strong>
+                            <span className="boleta-meta-label">Método de pago</span>
+                            <strong>{metodoLabel}</strong>
                         </div>
                     </div>
 
@@ -204,14 +164,22 @@ export default function BoletaModal({ pedido, mapaPlatos, numeroMesaFallback, on
                             <span>IGV (18%)</span>
                             <span>{formatearPrecio(igv)}</span>
                         </div>
+                        <div className="boleta-total-line">
+                            <span>Método de pago</span>
+                            <strong>{metodoLabel}</strong>
+                        </div>
                         <div className="boleta-total-line boleta-grand-total">
-                            <span>Total a pagar</span>
+                            <span>TOTAL A PAGAR</span>
                             <span>{formatearPrecio(total)}</span>
                         </div>
                     </div>
+
+                    <div className="boleta-thanks">
+                        ¡Gracias por su preferencia en El Sazón!
+                    </div>
                 </div>
 
-                <div className="boleta-footer">
+                <div className="boleta-footer no-print">
                     <button
                         type="button"
                         className="btn btn-dark btn-full"

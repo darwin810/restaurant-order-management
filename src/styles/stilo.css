@@ -314,6 +314,11 @@ textarea {
     color: var(--warning);
 }
 
+.badge-pendiente_caja {
+    background: #ffedd5;
+    color: #c2410c;
+}
+
 .badge-en_preparacion {
     background: var(--info-soft);
     color: var(--info);
@@ -3511,6 +3516,128 @@ textarea {
 
     .cart-items {
         max-height: 40vh;
+    }
+}
+
+.cart-pay-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.cart-pay-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.cash-notice-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    padding: 0.65rem 0.78rem;
+    border-radius: 11px;
+    font-size: 0.82rem;
+    line-height: 1.4;
+}
+
+.cash-notice-box svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.boleta-thanks {
+    text-align: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding-top: 0.45rem;
+    border-top: 1px dashed var(--border-strong);
+}
+
+/* Impresión automática de Boleta tipo Ticket Térmico 80mm */
+@media print {
+    @page {
+        size: 80mm auto;
+        margin: 4mm;
+    }
+
+    body {
+        background: #fff !important;
+        color: #000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .topbar,
+    .app-footer,
+    .no-print,
+    .ia-fab,
+    .mobile-cart-bar-wrap {
+        display: none !important;
+    }
+
+    .main-content > *:not(.boleta-print-backdrop),
+    body * {
+        visibility: hidden;
+    }
+
+    .boleta-print-root,
+    .boleta-print-root * {
+        visibility: visible !important;
+    }
+
+    .boleta-print-backdrop {
+        position: static !important;
+        background: transparent !important;
+        padding: 0 !important;
+        display: block !important;
+    }
+
+    .boleta-print-root {
+        position: fixed !important;
+        inset: 0 auto auto 0 !important;
+        width: 76mm !important;
+        max-width: 76mm !important;
+        max-height: none !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+        font-family: "Courier New", monospace !important;
+        color: #000 !important;
+    }
+
+    .boleta-body {
+        padding: 4mm 2mm !important;
+        gap: 6px !important;
+    }
+
+    .boleta-meta-grid {
+        background: transparent !important;
+        border: none !important;
+        border-top: 1px dashed #000 !important;
+        border-bottom: 1px dashed #000 !important;
+        border-radius: 0 !important;
+        padding: 6px 0 !important;
+        font-size: 11px !important;
+    }
+
+    .boleta-items-head,
+    .boleta-items-row,
+    .boleta-total-line {
+        font-size: 11px !important;
+        color: #000 !important;
+    }
+
+    .boleta-grand-total {
+        font-size: 13px !important;
+        border-top: 1px dashed #000 !important;
     }
 }
 

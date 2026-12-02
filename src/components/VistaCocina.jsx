@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Flame, RefreshCw } from "lucide-react";
+import { Banknote, CheckCircle2, Flame, RefreshCw, Smartphone } from "lucide-react";
 import {
     actualizarEstadoPedido,
     obtenerMenu,
@@ -59,8 +59,16 @@ export default function VistaCocina() {
         if (!silencioso) setCargando(true);
         try {
             const lista = await obtenerPedidos();
-            // Cocina recibe SOLO pedidos cuyo pago ya fue confirmado (Yape o Caja)
-            setPedidos(lista.filter((p) => ESTADOS_VISIBLES_COCINA.has(p.estado)));
+            // Cocina recibe SOLO pedidos ya pagados (Yape automático o Efectivo confirmado en Caja)
+            setPedidos(
+                lista.filter(
+                    (p) =>
+                        p.estado !== "pendiente" &&
+                        p.estado !== "pendiente_caja" &&
+                        p.estado !== "cancelado" &&
+                        (Boolean(p.pagado) || ESTADOS_VISIBLES_COCINA.has(p.estado))
+                )
+            );
         } catch (err) {
             if (!silencioso) {
                 setFeedback({ type: "error", message: err.message });
@@ -191,6 +199,18 @@ export default function VistaCocina() {
                                         </div>
                                         <div className="order-meta">
                                             {pedido.codigo_qr} · {formatearHora(pedido.creado_en)}
+                                        </div>
+                                        <div className="mesa-chips" style={{ marginTop: "0.3rem" }}>
+                                            <span className="meta-chip">
+                                                {pedido.metodo_pago === "efectivo" ? (
+                                                    <Banknote size={12} />
+                                                ) : (
+                                                    <Smartphone size={12} />
+                                                )}
+                                                <span>
+                                                    Pagado ({pedido.metodo_pago === "efectivo" ? "Efectivo" : "Yape"})
+                                                </span>
+                                            </span>
                                         </div>
                                     </div>
                                     <span className={`badge badge-${pedido.estado}`}>
