@@ -1352,6 +1352,26 @@ export default function VistaCliente({ codigoQrInicial }) {
                 </section>
             )}
 
+            {/* Barra flotante rápida de Carrito en móvil al agregar platos */}
+            {seccionActiva === "carta" && totalItemsCarrito > 0 && (
+                <div className="mobile-cart-quickbar-wrap">
+                    <button
+                        type="button"
+                        className="mobile-cart-quickbar"
+                        onClick={() => cambiarSeccion("carrito")}
+                    >
+                        <span className="mobile-cart-count">{totalItemsCarrito}</span>
+                        <span className="mobile-cart-label">
+                            <ShoppingBag size={16} />
+                            <span>Ver Carrito y Pagar</span>
+                        </span>
+                        <span className="mobile-cart-total">
+                            {formatearPrecio(totalCarrito)}
+                        </span>
+                    </button>
+                </div>
+            )}
+
             {/* Barra de navegación inferior fija para teléfono (3 secciones limpias) */}
             <nav className="cliente-bottom-nav" aria-label="Navegación principal móvil">
                 <button
@@ -1399,7 +1419,11 @@ export default function VistaCliente({ codigoQrInicial }) {
             {/* Burbuja flotante de Ayuda IA */}
             <button
                 type="button"
-                className="ia-bubble-fab"
+                className={`ia-bubble-fab ${
+                    seccionActiva === "carta" && totalItemsCarrito > 0
+                        ? "ia-bubble-fab-raised"
+                        : ""
+                }`}
                 onClick={() => setChatIaAbierto(true)}
                 aria-label="Abrir ayuda con IA"
                 title="Ayuda IA · Haz tu pedido por chat"
