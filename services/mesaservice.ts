@@ -6,13 +6,14 @@ export interface Mesa {
     codigo_qr: string;
     capacidad: number;
     estado: "libre" | "ocupada" | "reservada";
+    sesion_activa: string | null;
     activa: boolean;
     creado_en: string;
 }
 
 export async function listarMesas(): Promise<Mesa[]> {
     const result = await pool.query(`
-        SELECT id, numero_mesa, codigo_qr, capacidad, estado, activa, creado_en
+        SELECT id, numero_mesa, codigo_qr, capacidad, estado, sesion_activa, activa, creado_en
         FROM mesas
         WHERE activa = TRUE
         ORDER BY id ASC
@@ -23,7 +24,7 @@ export async function listarMesas(): Promise<Mesa[]> {
 export async function obtenerMesaPorCodigoQR(codigoQr: string): Promise<Mesa | null> {
     const result = await pool.query(
         `
-        SELECT id, numero_mesa, codigo_qr, capacidad, estado, activa, creado_en
+        SELECT id, numero_mesa, codigo_qr, capacidad, estado, sesion_activa, activa, creado_en
         FROM mesas
         WHERE codigo_qr = $1 AND activa = TRUE
         LIMIT 1
@@ -42,7 +43,7 @@ export async function crearMesa(
         `
         INSERT INTO mesas (numero_mesa, codigo_qr, capacidad, estado)
         VALUES ($1, $2, $3, 'libre')
-        RETURNING id, numero_mesa, codigo_qr, capacidad, estado, activa, creado_en
+        RETURNING id, numero_mesa, codigo_qr, capacidad, estado, sesion_activa, activa, creado_en
         `,
         [numeroMesa.trim(), codigoQr.trim(), capacidad]
     );
@@ -53,14 +54,16 @@ export async function actualizarEstadoMesa(
     id: number,
     estado: "libre" | "ocupada" | "reservada"
 ): Promise<Mesa | null> {
+    const limpiarSesion = estado === "libre";
     const result = await pool.query(
         `
         UPDATE mesas
-        SET estado = $1
+        SET estado = $1,
+            sesion_activa = CASE WHEN $3 THEN NULL ELSE sesion_activa END
         WHERE id = $2 AND activa = TRUE
-        RETURNING id, numero_mesa, codigo_qr, capacidad, estado, activa, creado_en
+        RETURNING id, numero_mesa, codigo_qr, capacidad, estado, sesion_activa, activa, creado_en
         `,
-        [estado, id]
+        [estado, id, limpiarSesion]
     );
     return result.rows[0] ?? null;
 }

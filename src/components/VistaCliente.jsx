@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+    AlertCircle,
     ArrowRight,
     Banknote,
     Bot,
@@ -27,6 +28,7 @@ import {
     crearPedido,
     obtenerMenu,
     obtenerMesaPorQR,
+    obtenerMesas,
     obtenerPedidosPorMesa,
 } from "../services/api";
 import ChatIA from "./ChatIA";
@@ -175,6 +177,7 @@ export default function VistaCliente({ codigoQrInicial }) {
     const [mesa, setMesa] = useState(null);
     const [mesaError, setMesaError] = useState("");
     const [cargandoMesa, setCargandoMesa] = useState(true);
+    const [mesasLibresSugeridas, setMesasLibresSugeridas] = useState([]);
 
     const [menu, setMenu] = useState([]);
     const [menuError, setMenuError] = useState("");
@@ -311,36 +314,57 @@ export default function VistaCliente({ codigoQrInicial }) {
         };
     }, []);
 
-    useEffect(() => {
-        let activo = true;
+    const mesaBloqueadaPorOcupada = Boolean(
+        mesa &&
+            mesa.estado === "ocupada" &&
+            (!sesionId || !mesa.sesion_activa || mesa.sesion_activa !== sesionId)
+    );
+
+    const cargarMesaActual = useCallback(async () => {
         setCargandoMesa(true);
         setMesaError("");
+        try {
+            const mesaData = await obtenerMesaPorQR(codigoQrActivo);
+            setMesa(mesaData);
+        } catch (err) {
+            setMesa(null);
+            setMesaError(err.message);
+        } finally {
+            setCargandoMesa(false);
+        }
+    }, [codigoQrActivo]);
 
-        obtenerMesaPorQR(codigoQrActivo)
-            .then((mesaData) => {
-                if (!activo) return;
-                setMesa(mesaData);
+    useEffect(() => {
+        cargarMesaActual();
+    }, [cargarMesaActual]);
+
+    // Si la mesa escaneada está ocupada por otro cliente, cargar las mesas libres disponibles
+    useEffect(() => {
+        if (!mesaBloqueadaPorOcupada) {
+            setMesasLibresSugeridas([]);
+            return undefined;
+        }
+        let activo = true;
+        obtenerMesas()
+            .then((lista) => {
+                if (!activo || !Array.isArray(lista)) return;
+                setMesasLibresSugeridas(
+                    lista.filter((m) => m.estado === "libre" && m.id !== mesa?.id)
+                );
             })
-            .catch((err) => {
-                if (activo) {
-                    setMesa(null);
-                    setMesaError(err.message);
-                }
-            })
-            .finally(() => {
-                if (activo) setCargandoMesa(false);
+            .catch(() => {
+                if (activo) setMesasLibresSugeridas([]);
             });
-
         return () => {
             activo = false;
         };
-    }, [codigoQrActivo]);
+    }, [mesaBloqueadaPorOcupada, mesa?.id]);
 
     // Cargar únicamente los pedidos de la sesión actual del cliente
     useEffect(() => {
-        if (!mesa?.id) return;
+        if (!mesa?.id || mesaBloqueadaPorOcupada) return;
         cargarPedidosMesa(mesa.id, sesionId, false);
-    }, [mesa?.id, sesionId, cargarPedidosMesa]);
+    }, [mesa?.id, sesionId, mesaBloqueadaPorOcupada, cargarPedidosMesa]);
 
     // Auto-refrescar "Mis Pedidos" cada 6s mientras el cliente está viendo su seguimiento
     useEffect(() => {
@@ -520,7 +544,15 @@ export default function VistaCliente({ codigoQrInicial }) {
             const creado = await crearPedido(payload);
             setCarrito([]);
             setNotasPedido("");
-            setMesa((prev) => (prev ? { ...prev, estado: "ocupada" } : prev));
+            setMesa((prev) =>
+                prev
+                    ? {
+                          ...prev,
+                          estado: "ocupada",
+                          sesion_activa: prev.sesion_activa || sesionId,
+                      }
+                    : prev
+            );
             setSeccionActiva("pedidos");
 
             if (metodoPago === "efectivo") {
@@ -729,6 +761,68 @@ export default function VistaCliente({ codigoQrInicial }) {
             )}
         </>
     );
+
+    if (!cargandoMesa && mesaBloqueadaPorOcupada) {
+        return (
+            <div className="mesa-ocupada-screen">
+                <div className="card mesa-ocupada-card">
+                    <div className="welcome-logo-box">
+                        <img
+                            src="/logo-el-sazon.jpg"
+                            alt="Logo El Sazón"
+                            className="welcome-logo-img"
+                        />
+                    </div>
+
+                    <div className="mesa-ocupada-icon" aria-hidden="true">
+                        <AlertCircle size={34} strokeWidth={2} />
+                    </div>
+
+                    <span className="badge badge-ocupada">
+                        {mesa.numero_mesa} · Ocupada
+                    </span>
+
+                    <h2 className="mesa-ocupada-title">
+                        Lo sentimos, {mesa.numero_mesa} está ocupada
+                    </h2>
+                    <p className="mesa-ocupada-desc">
+                        Esta mesa ya está siendo atendida en este momento. Por favor, busca otra mesa disponible o consulta con nuestro mesero.
+                    </p>
+
+                    <div className="mesas-libres-box">
+                        <span className="mesas-libres-label">
+                            Mesas disponibles ahora:
+                        </span>
+                        {mesasLibresSugeridas.length > 0 ? (
+                            <div className="mesas-libres-chips">
+                                {mesasLibresSugeridas.map((m) => (
+                                    <span key={m.id} className="mesa-libre-chip">
+                                        <Users size={13} />
+                                        <span>
+                                            {m.numero_mesa} ({m.capacidad} pers.)
+                                        </span>
+                                    </span>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="mesa-meta">
+                                En este momento no figuran mesas libres. Consulta con el personal en salón.
+                            </p>
+                        )}
+                    </div>
+
+                    <button
+                        type="button"
+                        className="btn btn-dark btn-full"
+                        onClick={cargarMesaActual}
+                    >
+                        <RefreshCw size={16} />
+                        <span>Volver a verificar disponibilidad</span>
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="cliente-page cliente-with-bottom-nav">

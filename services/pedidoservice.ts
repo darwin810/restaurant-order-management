@@ -153,14 +153,15 @@ export async function crearPedido(
             detallesInsertados.push(detalleRes.rows[0]);
         }
 
-        // Marcar la mesa automáticamente como 'ocupada' al recibir un pedido
+        // Marcar la mesa automáticamente como 'ocupada' y vincular la sesión activa del cliente
         await client.query(
             `
             UPDATE mesas
-            SET estado = 'ocupada'
-            WHERE id = $1 AND estado <> 'ocupada'
+            SET estado = 'ocupada',
+                sesion_activa = COALESCE(sesion_activa, $2)
+            WHERE id = $1
             `,
-            [mesaId]
+            [mesaId, sesionLimpia]
         );
 
         await client.query("COMMIT");
