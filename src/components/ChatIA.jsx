@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+    AlertTriangle,
     Banknote,
     Bot,
     Check,
@@ -14,9 +15,9 @@ import { enviarMensajeIA } from "../services/api";
 import CategoryIcon from "./CategoryIcon";
 
 const SUGERENCIAS_RAPIDAS = [
+    "Soy alérgico a la leche, ¿qué puedo comer?",
     "¿Qué platos tienen hoy?",
     "Ponme 1 Lomo Saltado para la orden",
-    "Tengo S/ 25, ¿qué me recomiendas?",
 ];
 
 const STOPWORDS = new Set([
@@ -38,13 +39,26 @@ function formatearPrecio(valor) {
     return `S/ ${(Number(valor) || 0).toFixed(2)}`;
 }
 
-function seleccionarPlatosParaRespuesta(preguntaUsuario, respuestaIa, menu) {
+function seleccionarPlatosParaRespuesta(
+    preguntaUsuario,
+    respuestaIa,
+    menu,
+    platosDescartados = []
+) {
     if (!Array.isArray(menu) || menu.length === 0) return [];
+
+    const idsDescartados = new Set(
+        (Array.isArray(platosDescartados) ? platosDescartados : []).map((d) =>
+            Number(d?.id ?? d)
+        )
+    );
+    const menuSeguro = menu.filter((p) => !idsDescartados.has(Number(p.id)));
+    if (menuSeguro.length === 0) return [];
 
     const respNorm = normalizar(respuestaIa);
     const pregNorm = normalizar(preguntaUsuario);
 
-    const mencionados = menu.filter((plato) => {
+    const mencionados = menuSeguro.filter((plato) => {
         const nombreNorm = normalizar(plato.nombre);
         if (!nombreNorm) return false;
         if (respNorm.includes(nombreNorm)) return true;
@@ -64,7 +78,7 @@ function seleccionarPlatosParaRespuesta(preguntaUsuario, respuestaIa, menu) {
     }
 
     const pideMenu =
-        /\b(menu|carta|plato|platos|tienen|ofrecen|recomiend|comer|pedir|hoy|precio|disponible|ver|foto|imagen|bebida|inca|kola|gaseosa)\b/.test(
+        /\b(menu|carta|plato|platos|tienen|ofrecen|recomiend|comer|pedir|hoy|precio|disponible|ver|foto|imagen|bebida|inca|kola|gaseosa|alergic|alergia|intoleran|puedo)\b/.test(
             pregNorm
         );
 
@@ -74,12 +88,12 @@ function seleccionarPlatosParaRespuesta(preguntaUsuario, respuestaIa, menu) {
         );
         if (matchPresupuesto) {
             const limite = Number(matchPresupuesto[1]);
-            const dentroPresupuesto = menu.filter((p) => Number(p.precio) <= limite);
+            const dentroPresupuesto = menuSeguro.filter((p) => Number(p.precio) <= limite);
             if (dentroPresupuesto.length > 0) {
                 return dentroPresupuesto.slice(0, 4);
             }
         }
-        return menu.slice(0, 4);
+        return menuSeguro.slice(0, 4);
     }
 
     return [];
@@ -235,10 +249,15 @@ export default function ChatIA({
                 }
             }
 
+            const descartados = Array.isArray(data?.platos_descartados)
+                ? data.platos_descartados
+                : [];
+
             const platosSugeridos = seleccionarPlatosParaRespuesta(
                 limpio,
                 data.respuesta,
-                menu
+                menu,
+                descartados
             );
 
             setMensajes((prev) => [
@@ -247,6 +266,7 @@ export default function ChatIA({
                     role: "assistant",
                     content: data.respuesta,
                     platos: platosSugeridos,
+                    descartados,
                     resumenAccion:
                         agregadosTexto.length > 0
                             ? `Agregado a tu orden: ${agregadosTexto.join(", ")}`
@@ -320,6 +340,22 @@ export default function ChatIA({
                                 <div className="ia-action-pill">
                                     <CheckCircle2 size={14} />
                                     <span>{m.resumenAccion}</span>
+                                </div>
+                            )}
+
+                            {Array.isArray(m.descartados) && m.descartados.length > 0 && (
+                                <div className="ia-allergy-pill">
+                                    <AlertTriangle size={14} />
+                                    <span>
+                                        Descartado por alergia:{" "}
+                                        {m.descartados
+                                            .map((d) =>
+                                                d.ingredientesConflicto?.length
+                                                    ? `${d.nombre} (${d.ingredientesConflicto.join(", ")})`
+                                                    : d.nombre
+                                            )
+                                            .join(" · ")}
+                                    </span>
                                 </div>
                             )}
 

@@ -29,6 +29,249 @@ interface AccionesIA {
     mostrar_pago: boolean;
 }
 
+interface IngredienteSugerido {
+    nombre: string;
+    es_alergeno: boolean;
+}
+
+interface GrupoAlergeno {
+    clave: string;
+    etiqueta: string;
+    patronesUsuario: RegExp;
+    palabrasIngrediente: string[];
+}
+
+const GRUPOS_ALERGENOS: GrupoAlergeno[] = [
+    {
+        clave: "lacteos",
+        etiqueta: "leche / lácteos",
+        patronesUsuario: /\b(leche|lacte[oa]s?|lactosa|queso|mantequilla|crema|yogur|nata)\b/i,
+        palabrasIngrediente: [
+            "leche", "lacteo", "lactosa", "queso", "parmesano", "mantequilla",
+            "crema", "nata", "yogur", "mozzarella", "cheddar", "evaporada", "condensada",
+        ],
+    },
+    {
+        clave: "gluten",
+        etiqueta: "gluten / trigo",
+        patronesUsuario: /\b(gluten|trigo|celiac[oa]|harina|pan)\b/i,
+        palabrasIngrediente: [
+            "gluten", "trigo", "harina", "pan", "galleta", "fideo", "pasta",
+            "tallarin", "spaghetti", "masa", "empanizado", "apanado", "sillao", "soya",
+        ],
+    },
+    {
+        clave: "frutos_secos",
+        etiqueta: "maní / frutos secos",
+        patronesUsuario: /\b(mani|cacahuate|nuez|nueces|pecana|pecanas|almendra|almendras|frutos?\s*secos?|avellana|castana)\b/i,
+        palabrasIngrediente: [
+            "mani", "cacahuate", "nuez", "nueces", "pecana", "almendra", "avellana", "castana", "frutos secos",
+        ],
+    },
+    {
+        clave: "huevo",
+        etiqueta: "huevo",
+        patronesUsuario: /\b(huevo|huevos|clara|yema|mayonesa)\b/i,
+        palabrasIngrediente: ["huevo", "clara", "yema", "mayonesa"],
+    },
+    {
+        clave: "mariscos",
+        etiqueta: "mariscos / crustáceos",
+        patronesUsuario: /\b(mariscos?|camaron|camarones|langostino|pulpo|calamar|conchas?|crustaceos?|moluscos?)\b/i,
+        palabrasIngrediente: [
+            "marisco", "camaron", "langostino", "pulpo", "calamar", "concha", "cangrejo", "mejillon", "choro",
+        ],
+    },
+    {
+        clave: "pescado",
+        etiqueta: "pescado",
+        patronesUsuario: /\b(pescado|atun|salmon|trucha|corvina|bonito|anchoveta)\b/i,
+        palabrasIngrediente: ["pescado", "atun", "salmon", "trucha", "corvina", "bonito", "merluza"],
+    },
+    {
+        clave: "soya",
+        etiqueta: "soya / sillao",
+        patronesUsuario: /\b(soya|soja|sillao|salsa de soya)\b/i,
+        palabrasIngrediente: ["soya", "soja", "sillao", "tofu"],
+    },
+    {
+        clave: "picante",
+        etiqueta: "ají / picante",
+        patronesUsuario: /\b(picante|aji|rocoto)\b/i,
+        palabrasIngrediente: ["aji", "rocoto", "picante", "chile", "jalapeno"],
+    },
+];
+
+// Conocimiento culinario base para platos peruanos y clásicos cuando el plato aún no tiene ingredientes cargados en BD
+const RECETAS_BASE: Array<{ patron: RegExp; ingredientes: IngredienteSugerido[] }> = [
+    {
+        patron: /\baji\s+de\s+gallina\b/i,
+        ingredientes: [
+            { nombre: "Pechuga de pollo / gallina", es_alergeno: false },
+            { nombre: "Leche evaporada", es_alergeno: true },
+            { nombre: "Queso parmesano", es_alergeno: true },
+            { nombre: "Pan de molde / galleta (gluten)", es_alergeno: true },
+            { nombre: "Nueces / pecanas", es_alergeno: true },
+            { nombre: "Huevo sancochado", es_alergeno: true },
+            { nombre: "Ají amarillo", es_alergeno: false },
+            { nombre: "Papa amarilla", es_alergeno: false },
+            { nombre: "Arroz blanco", es_alergeno: false },
+            { nombre: "Aceituna", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\bpapa\s+a\s+la\s+huancaina\b/i,
+        ingredientes: [
+            { nombre: "Papa amarilla", es_alergeno: false },
+            { nombre: "Queso fresco", es_alergeno: true },
+            { nombre: "Leche evaporada", es_alergeno: true },
+            { nombre: "Galleta de soda (gluten)", es_alergeno: true },
+            { nombre: "Huevo sancochado", es_alergeno: true },
+            { nombre: "Ají amarillo", es_alergeno: false },
+            { nombre: "Aceituna", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\btallarin(?:es)?\s+verdes?\b/i,
+        ingredientes: [
+            { nombre: "Fideos / pasta (gluten)", es_alergeno: true },
+            { nombre: "Queso fresco", es_alergeno: true },
+            { nombre: "Leche evaporada", es_alergeno: true },
+            { nombre: "Queso parmesano", es_alergeno: true },
+            { nombre: "Pecanas / nueces", es_alergeno: true },
+            { nombre: "Albahaca y espinaca", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\btallarin(?:es)?\s+(?:a\s+la\s+)?huancaina\b/i,
+        ingredientes: [
+            { nombre: "Fideos / pasta (gluten)", es_alergeno: true },
+            { nombre: "Queso fresco", es_alergeno: true },
+            { nombre: "Leche evaporada", es_alergeno: true },
+            { nombre: "Ají amarillo", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\blomo\s+saltado\b/i,
+        ingredientes: [
+            { nombre: "Lomo de res", es_alergeno: false },
+            { nombre: "Cebolla roja", es_alergeno: false },
+            { nombre: "Tomate", es_alergeno: false },
+            { nombre: "Sillao / salsa de soya", es_alergeno: true },
+            { nombre: "Papas fritas", es_alergeno: false },
+            { nombre: "Arroz blanco", es_alergeno: false },
+            { nombre: "Culantro y vinagre", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\bpollo\s+a\s+la\s+brasa\b/i,
+        ingredientes: [
+            { nombre: "Pollo horneado con especias", es_alergeno: false },
+            { nombre: "Papas fritas", es_alergeno: false },
+            { nombre: "Ensalada fresca", es_alergeno: false },
+            { nombre: "Cremas aparte (mayonesa con huevo)", es_alergeno: true },
+        ],
+    },
+    {
+        patron: /\b(?:ceviche|cebiche)\b/i,
+        ingredientes: [
+            { nombre: "Pescado fresco del día", es_alergeno: true },
+            { nombre: "Jugo de limón", es_alergeno: false },
+            { nombre: "Cebolla roja", es_alergeno: false },
+            { nombre: "Ají limo", es_alergeno: false },
+            { nombre: "Camote y choclo", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\barroz\s+con\s+mariscos\b|\bparihuela\b|\bjalea\b/i,
+        ingredientes: [
+            { nombre: "Mixtura de mariscos", es_alergeno: true },
+            { nombre: "Pescado fresco", es_alergeno: true },
+            { nombre: "Arroz / acompañamiento", es_alergeno: false },
+            { nombre: "Ají panca y culantro", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\bchupe\s+de\s+camarones\b/i,
+        ingredientes: [
+            { nombre: "Camarones (mariscos)", es_alergeno: true },
+            { nombre: "Leche evaporada", es_alergeno: true },
+            { nombre: "Queso fresco", es_alergeno: true },
+            { nombre: "Huevo", es_alergeno: true },
+            { nombre: "Papa y arroz", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\bcausa\b/i,
+        ingredientes: [
+            { nombre: "Papa amarilla", es_alergeno: false },
+            { nombre: "Ají amarillo y limón", es_alergeno: false },
+            { nombre: "Pollo o atún", es_alergeno: false },
+            { nombre: "Palta", es_alergeno: false },
+            { nombre: "Mayonesa (huevo)", es_alergeno: true },
+        ],
+    },
+    {
+        patron: /\bchaufa\b/i,
+        ingredientes: [
+            { nombre: "Arroz", es_alergeno: false },
+            { nombre: "Pollo / carne", es_alergeno: false },
+            { nombre: "Huevo", es_alergeno: true },
+            { nombre: "Sillao / salsa de soya", es_alergeno: true },
+            { nombre: "Cebolla china y kion", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\barroz\s+con\s+pollo\b/i,
+        ingredientes: [
+            { nombre: "Presa de pollo", es_alergeno: false },
+            { nombre: "Arroz verde con culantro", es_alergeno: false },
+            { nombre: "Arvejas, zanahoria y pimiento", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\bseco\b/i,
+        ingredientes: [
+            { nombre: "Carne / pollo guisado", es_alergeno: false },
+            { nombre: "Culantro y chicha de jora", es_alergeno: false },
+            { nombre: "Frejoles y arroz blanco", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\brocoto\s+relleno\b/i,
+        ingredientes: [
+            { nombre: "Rocoto", es_alergeno: false },
+            { nombre: "Carne molida", es_alergeno: false },
+            { nombre: "Queso gratinado", es_alergeno: true },
+            { nombre: "Leche evaporada", es_alergeno: true },
+            { nombre: "Huevo", es_alergeno: true },
+            { nombre: "Maní", es_alergeno: true },
+        ],
+    },
+    {
+        patron: /\b(tres\s+leches|leche\s+asada|suspiro|arroz\s+con\s+leche|crema\s+volteada|flan|helado|cheesecake)\b/i,
+        ingredientes: [
+            { nombre: "Leche / crema láctea", es_alergeno: true },
+            { nombre: "Huevo", es_alergeno: true },
+            { nombre: "Azúcar y vainilla", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\b(hamburguesa|sandwich|sanguche|pan\s+con|pizza|milanesa|empanada)\b/i,
+        ingredientes: [
+            { nombre: "Pan / harina de trigo (gluten)", es_alergeno: true },
+            { nombre: "Queso (lácteos)", es_alergeno: true },
+            { nombre: "Proteína principal", es_alergeno: false },
+        ],
+    },
+    {
+        patron: /\b(chicha\s+morada|limonada|maracuya|inca\s+kola|coca\s+cola|gaseosa|agua|jugo|mate|infusion)\b/i,
+        ingredientes: [
+            { nombre: "Agua / fruta natural / bebida", es_alergeno: false },
+        ],
+    },
+];
+
 const STOPWORDS = new Set([
     "de", "la", "el", "los", "las", "con", "sin", "del", "al", "un", "una",
     "uno", "unos", "unas", "para", "por", "en", "y", "o", "mi", "me", "te",
@@ -43,6 +286,123 @@ function normalizar(texto: string): string {
         .replace(/[^a-z0-9/\s]/g, " ")
         .replace(/\s+/g, " ")
         .trim();
+}
+
+function obtenerIngredientesReferenciales(nombrePlato: string, descripcion = ""): IngredienteSugerido[] {
+    const combinado = normalizar(`${nombrePlato} ${descripcion}`);
+    for (const receta of RECETAS_BASE) {
+        if (receta.patron.test(combinado)) {
+            return receta.ingredientes;
+        }
+    }
+    return [];
+}
+
+function esConsultaDeAlergia(texto: string): boolean {
+    const norm = normalizar(texto);
+    return /\b(alergic[oa]|alergia|intoleran\w*|no\s+puedo\s+comer|no\s+puedo\s+tomar|me\s+hace\s+dano|me\s+cae\s+mal|sin\s+(?:leche|lactosa|lacteos?|gluten|huevo|mani|nueces|mariscos?|pescado|soya)|celiac[oa]|evitar)\b/.test(
+        norm
+    );
+}
+
+function detectarAlergenosUsuario(mensaje: string, historial: MensajeHistorial[]): GrupoAlergeno[] {
+    const textosRelevantes: string[] = [];
+    if (esConsultaDeAlergia(mensaje)) {
+        textosRelevantes.push(mensaje);
+    }
+    // Revisar últimos 2 mensajes del usuario por si declaró alergia en el turno anterior
+    const ultimosUsuario = historial.filter((h) => h.role === "user").slice(-2);
+    for (const u of ultimosUsuario) {
+        if (esConsultaDeAlergia(u.content)) {
+            textosRelevantes.push(u.content);
+        }
+    }
+
+    const textoUnido = normalizar(textosRelevantes.join(" "));
+    if (!textoUnido) return [];
+
+    return GRUPOS_ALERGENOS.filter((g) => g.patronesUsuario.test(textoUnido));
+}
+
+function analizarCompatibilidadMenu(
+    menuDatos: any[],
+    alergenos: GrupoAlergeno[]
+): {
+    descartados: Array<{ id: number; nombre: string; ingredientesConflicto: string[]; fuente: string }>;
+    seguros: any[];
+} {
+    if (alergenos.length === 0) {
+        return { descartados: [], seguros: menuDatos };
+    }
+
+    const descartados: Array<{
+        id: number;
+        nombre: string;
+        ingredientesConflicto: string[];
+        fuente: string;
+    }> = [];
+    const seguros: any[] = [];
+
+    for (const plato of menuDatos) {
+        const regIngredientes: IngredienteSugerido[] = Array.isArray(plato.ingredientes)
+            ? plato.ingredientes
+            : [];
+        const refIngredientes =
+            regIngredientes.length > 0
+                ? []
+                : obtenerIngredientesReferenciales(plato.nombre || "", plato.descripcion || "");
+        const todosIngredientes = regIngredientes.length > 0 ? regIngredientes : refIngredientes;
+        const fuente = regIngredientes.length > 0 ? "registrado" : "receta típica";
+
+        const conflictos = new Set<string>();
+        const textoPlato = normalizar(`${plato.nombre || ""} ${plato.descripcion || ""}`);
+
+        for (const alergeno of alergenos) {
+            for (const ing of todosIngredientes) {
+                const ingNorm = normalizar(ing.nombre || "");
+                if (alergeno.palabrasIngrediente.some((pal) => ingNorm.includes(pal))) {
+                    conflictos.add(ing.nombre);
+                }
+            }
+            // También revisar si el propio nombre/descripción del plato menciona el alérgeno
+            for (const pal of alergeno.palabrasIngrediente) {
+                if (new RegExp(`\\b${pal}`).test(textoPlato) && conflictos.size === 0) {
+                    conflictos.add(pal);
+                }
+            }
+        }
+
+        if (conflictos.size > 0) {
+            descartados.push({
+                id: Number(plato.id),
+                nombre: plato.nombre,
+                ingredientesConflicto: Array.from(conflictos),
+                fuente,
+            });
+        } else {
+            seguros.push(plato);
+        }
+    }
+
+    return { descartados, seguros };
+}
+
+function enriquecerMenuParaIA(menuDatos: any[]): any[] {
+    return menuDatos.map((p) => {
+        const reg = Array.isArray(p.ingredientes) ? p.ingredientes : [];
+        if (reg.length > 0) {
+            return { ...p, fuente_ingredientes: "registrados_en_sistema" };
+        }
+        const ref = obtenerIngredientesReferenciales(p.nombre || "", p.descripcion || "");
+        return {
+            ...p,
+            ingredientes_receta_tipica: ref,
+            fuente_ingredientes:
+                ref.length > 0
+                    ? "receta_tipica_referencial"
+                    : "sin_registro_usar_conocimiento_culinario",
+        };
+    });
 }
 
 function encontrarPlatosEnTexto(texto: string, menuDatos: any[]): any[] {
@@ -90,7 +450,9 @@ function extraerCantidad(texto: string): number {
 }
 
 function extraerObservacion(texto: string): string {
-    const match = texto.match(/\b(sin\s+[a-záéíóúñ\s]{2,35}|poco\s+[a-záéíóúñ\s]{2,25}|bien\s+[a-záéíóúñ\s]{2,25}|extra\s+[a-záéíóúñ\s]{2,25})/i);
+    const match = texto.match(
+        /\b(sin\s+[a-záéíóúñ\s]{2,35}|poco\s+[a-záéíóúñ\s]{2,25}|bien\s+[a-záéíóúñ\s]{2,25}|extra\s+[a-záéíóúñ\s]{2,25})/i
+    );
     return match ? match[1].trim() : "";
 }
 
@@ -145,14 +507,23 @@ function inferirAccionesDesdeContexto(
     mensajeUsuario: string,
     historial: MensajeHistorial[],
     menuDatos: any[],
-    accionesActuales: AccionesIA
+    accionesActuales: AccionesIA,
+    idsDescartados: Set<number>
 ): AccionesIA {
     const norm = normalizar(mensajeUsuario);
     const resultado: AccionesIA = {
-        agregar: [...accionesActuales.agregar],
+        agregar: accionesActuales.agregar.filter((a) => !idsDescartados.has(a.plato_id)),
         quitar: [...accionesActuales.quitar],
         mostrar_pago: accionesActuales.mostrar_pago,
     };
+
+    // Si el cliente está preguntando por alergias o ingredientes, NO auto-agregar platos
+    if (
+        esConsultaDeAlergia(mensajeUsuario) ||
+        /\b(que\s+ingredientes|ingredientes\s+tiene|lleva|contiene|receta)\b/.test(norm)
+    ) {
+        return resultado;
+    }
 
     const quierePagar =
         /\b(pagar|pago|cuenta|boleta|yape|yapear|efectivo|caja|confirmar|listo|eso es todo|nada mas|ya esta|proceder)\b/.test(
@@ -178,12 +549,15 @@ function inferirAccionesDesdeContexto(
     }
 
     if (quiereAgregar && !quiereQuitar && resultado.agregar.length === 0) {
-        let platosObjetivo = encontrarPlatosEnTexto(mensajeUsuario, menuDatos);
+        let platosObjetivo = encontrarPlatosEnTexto(mensajeUsuario, menuDatos).filter(
+            (p) => !idsDescartados.has(Number(p.id))
+        );
 
-        // Si el usuario dice "ponlo para la orden" / "agrégalo" sin repetir el nombre, buscar en los últimos mensajes
         if (platosObjetivo.length === 0) {
             for (let i = historial.length - 1; i >= Math.max(0, historial.length - 4); i--) {
-                const encontrados = encontrarPlatosEnTexto(historial[i].content, menuDatos);
+                const encontrados = encontrarPlatosEnTexto(historial[i].content, menuDatos).filter(
+                    (p) => !idsDescartados.has(Number(p.id))
+                );
                 if (encontrados.length > 0) {
                     platosObjetivo = [encontrados[0]];
                     break;
@@ -215,7 +589,9 @@ function inferirAccionesDesdeContexto(
 function respuestaRespaldoMenu(
     mensaje: string,
     menuDatos: any[],
-    acciones: AccionesIA
+    acciones: AccionesIA,
+    alergenos: GrupoAlergeno[],
+    analisisAlergia: ReturnType<typeof analizarCompatibilidadMenu>
 ): string {
     if (acciones.agregar.length > 0) {
         const nombres = acciones.agregar
@@ -236,6 +612,62 @@ function respuestaRespaldoMenu(
         return "Disculpa, en este momento no puedo consultar la carta. Puedes revisar los platos en pantalla o consultar con el personal de El Sazón.";
     }
 
+    // Respaldo inteligente para preguntas sobre ingredientes de un plato
+    const norm = normalizar(mensaje);
+    if (/\b(ingredientes?|lleva|contiene|receta|preparado|hecho)\b/.test(norm)) {
+        const platosMencionados = encontrarPlatosEnTexto(mensaje, menuDatos);
+        if (platosMencionados.length > 0) {
+            const plato = platosMencionados[0];
+            const reg = Array.isArray(plato.ingredientes) ? plato.ingredientes : [];
+            const lista =
+                reg.length > 0
+                    ? reg
+                    : obtenerIngredientesReferenciales(plato.nombre || "", plato.descripcion || "");
+            if (lista.length > 0) {
+                const textoIng = lista
+                    .map((i: any) => (i.es_alergeno ? `${i.nombre} (alérgeno)` : i.nombre))
+                    .join(", ");
+                const nota =
+                    reg.length > 0
+                        ? ""
+                        : " (según su preparación tradicional; te sugiero confirmar detalles con el mesero)";
+                return `El plato ${plato.nombre} contiene: ${textoIng}${nota}. Si tienes alguna alergia avísame y te recomiendo opciones seguras.`;
+            }
+        }
+    }
+
+    // Respaldo inteligente para alergias
+    if (alergenos.length > 0) {
+        const etiquetas = alergenos.map((a) => a.etiqueta).join(", ");
+        const partes: string[] = [];
+
+        if (analisisAlergia.descartados.length > 0) {
+            const detalleDescartados = analisisAlergia.descartados
+                .map((d) => `${d.nombre} (contiene ${d.ingredientesConflicto.join(", ")})`)
+                .join("; ");
+            partes.push(
+                `Por tu alergia a ${etiquetas}, te recomiendo evitar: ${detalleDescartados}.`
+            );
+        }
+
+        if (analisisAlergia.seguros.length > 0) {
+            const segurosTxt = analisisAlergia.seguros
+                .slice(0, 4)
+                .map((p) => `${p.nombre} (S/ ${Number(p.precio).toFixed(2)})`)
+                .join(", ");
+            partes.push(`Como opciones más seguras de nuestra carta hoy tienes: ${segurosTxt}.`);
+        } else {
+            partes.push(
+                "No encontré platos confirmados libres de ese alérgeno en este momento; consulta directamente con nuestro chef."
+            );
+        }
+
+        partes.push(
+            "Recuerda que en cocina puede haber trazas por contaminación cruzada; avisa al mesero si tu alergia es severa."
+        );
+        return partes.join(" ");
+    }
+
     const matchPresupuesto = mensaje
         .toLowerCase()
         .match(/(?:s\/?\.?\s*|soles?\s*|tengo\s*)(\d+(?:\.\d+)?)/);
@@ -251,37 +683,57 @@ function respuestaRespaldoMenu(
         .map((p) => `${p.nombre} (S/ ${Number(p.precio).toFixed(2)})`)
         .join(", ");
 
-    return `¡Hola! En El Sazón hoy tenemos disponibles: ${resumen}. Si te provoca alguno, dime "ponlo para la orden" y yo lo agrego a tu pedido.`;
+    return `¡Hola! En El Sazón hoy tenemos disponibles: ${resumen}. Si tienes alguna alergia o te provoca pedir alguno, dime y te ayudo al instante.`;
 }
 
 async function responderDirectoOpenRouter(
     mensaje: string,
     historial: MensajeHistorial[],
     menuDatos: any[],
-    carritoActual: any[]
+    carritoActual: any[],
+    alergenos: GrupoAlergeno[],
+    analisisAlergia: ReturnType<typeof analizarCompatibilidadMenu>
 ): Promise<string> {
     const apiKey = (process.env.OPENROUTER_API_KEY || "").trim();
     if (!apiKey) {
         return "";
     }
 
+    const menuEnriquecido = enriquecerMenuParaIA(menuDatos);
+
     let instrucciones = [
-        "Eres el mesero virtual inteligente de El Sazón (restaurante gourmet). Hablas de forma cálida, cercana, natural y directa (máximo 3 o 4 líneas).",
+        "Eres el mesero virtual inteligente y experto en gastronomía peruana de El Sazón (restaurante gourmet). Hablas de forma cálida, clara y directa (máximo 4 o 5 líneas).",
         "",
-        "Reglas:",
-        "- Responde en español, como un mesero amable atendiendo en mesa.",
-        "- Usa SOLO los platos disponibles del menú JSON; nunca inventes platos, precios ni ingredientes. Si piden algo que no existe en el menú (ej. Inca Kola si no está en el JSON), dilo con amabilidad y sugiere lo que sí hay disponible.",
-        "- Si preguntan por alérgenos: avisa qué ingrediente tiene es_alergeno: true, aclara si alguno es null y recuerda que no se puede garantizar ausencia total de trazas.",
-        "- SÍ puedes gestionar la orden del cliente: cuando pida agregar un plato del menú (ej. 'ponlo para la orden', 'dame 2 lomo saltado'), confirma con alegría que lo agregaste y recuérdale que puede pagar abajo con Yape o Efectivo en Caja.",
-        "- SIEMPRE que agregues, quites o el cliente quiera pagar, añade EXACTAMENTE al final de tu respuesta esta etiqueta JSON válida (sin markdown alrededor):",
-        '  [[ACCIONES:{"agregar":[{"plato_id":ID,"cantidad":1,"observaciones":""}],"quitar":[],"mostrar_pago":true}]]',
-        "- Solo usa plato_id reales que existan en el menú JSON. Si no hay acción sobre el carrito, no incluyas la etiqueta.",
+        "Reglas estrictas:",
+        "- Responde en español, como un mesero amable y conocedor de cocina.",
+        "- Usa SOLO los platos disponibles del menú JSON (nunca inventes platos ni precios). Si piden algo que no existe en el menú, dilo amablemente y ofrece lo disponible.",
+        "- INGREDIENTES Y ALERGIAS (MUY IMPORTANTE):",
+        "  1. Revisa primero el campo 'ingredientes' registrados en el menú JSON.",
+        "  2. Si un plato NO tiene ingredientes registrados ('ingredientes': []), USA el campo 'ingredientes_receta_tipica' Y tu conocimiento culinario real de la receta tradicional (por ejemplo, el Ají de gallina tradicionalmente lleva leche evaporada, queso parmesano, pan/galleta con gluten, nueces/pecanas y huevo; la Papa a la huancaína lleva queso, leche y galleta; el Lomo saltado lleva sillao/soya).",
+        "  3. Cuando el cliente mencione una alergia o intolerancia (ej. 'soy alérgico a la leche'), DESCARTA explícitamente los platos que contengan o suelan contener ese alérgeno, explica brevemente qué ingrediente de la receta causa el riesgo, y RECOMIENDA solo los platos seguros disponibles en la carta.",
+        "  4. Si te preguntan qué ingredientes lleva un plato (ej. '¿qué lleva el ají de gallina?'), detalla sus ingredientes registrados o los de su receta tradicional aclarando si es receta referencial.",
+        "  5. En temas de alergias, recuerda siempre brevemente que en cocina puede haber trazas por contaminación cruzada.",
+        "- GESTIÓN DE PEDIDOS:",
+        "  * SÍ puedes agregar/quitar platos del carrito cuando el cliente lo pida explícitamente (ej. 'ponlo para la orden', 'dame 2 lomo saltado'). NUNCA agregues un plato que choque con una alergia declarada por el cliente.",
+        "  * Siempre que agregues, quites o el cliente quiera pagar, añade EXACTAMENTE al final esta etiqueta JSON válida (sin markdown alrededor):",
+        '    [[ACCIONES:{"agregar":[{"plato_id":ID,"cantidad":1,"observaciones":""}],"quitar":[],"mostrar_pago":true}]]',
+        "  * Solo usa plato_id reales del menú JSON. Si no hay acción sobre el carrito, no incluyas la etiqueta.",
     ].join("\n");
 
-    if (menuDatos.length > 0) {
-        instrucciones += `\n\nMenú disponible (JSON):\n${JSON.stringify(menuDatos)}`;
+    if (menuEnriquecido.length > 0) {
+        instrucciones += `\n\nMenú disponible (JSON con ingredientes registrados y referenciales):\n${JSON.stringify(menuEnriquecido)}`;
     } else {
         instrucciones += "\n\nEl menú no está disponible en este momento.";
+    }
+
+    if (alergenos.length > 0) {
+        instrucciones += `\n\nALERTA DE ALERGIA DETECTADA DEL CLIENTE: ${alergenos.map((a) => a.etiqueta).join(", ")}`;
+        if (analisisAlergia.descartados.length > 0) {
+            instrucciones += `\nPlatos a DESCARTAR por contener este alérgeno: ${JSON.stringify(analisisAlergia.descartados)}`;
+        }
+        instrucciones += `\nPlatos candidatos más seguros del menú: ${JSON.stringify(
+            analisisAlergia.seguros.map((p) => ({ id: p.id, nombre: p.nombre, precio: p.precio }))
+        )}`;
     }
 
     if (carritoActual.length > 0) {
@@ -305,8 +757,8 @@ async function responderDirectoOpenRouter(
                 body: JSON.stringify({
                     model,
                     messages: mensajes,
-                    max_tokens: 700,
-                    temperature: 0.5,
+                    max_tokens: 750,
+                    temperature: 0.4,
                 }),
                 signal: AbortSignal.timeout(15000),
             });
@@ -324,6 +776,120 @@ async function responderDirectoOpenRouter(
 
     return "";
 }
+
+async function sugerirIngredientesConOpenRouter(
+    nombre: string,
+    descripcion: string
+): Promise<IngredienteSugerido[]> {
+    const apiKey = (process.env.OPENROUTER_API_KEY || "").trim();
+    if (!apiKey) return [];
+
+    const prompt = [
+        "Eres un chef experto en gastronomía peruana e internacional y seguridad alimentaria.",
+        `Dado el plato "${nombre}"${descripcion ? ` (descripción: "${descripcion}")` : ""}, devuelve ÚNICAMENTE un arreglo JSON válido con sus ingredientes principales (entre 4 y 10 ingredientes) indicando cuáles son alérgenos comunes (leche/lácteos, queso, gluten/pan/harina/fideos, huevo, frutos secos/nueces/pecanas/maní, pescado, mariscos, soya/sillao, ajonjolí).`,
+        'Formato EXACTO sin texto adicional ni bloques markdown: [{"nombre":"Leche evaporada","es_alergeno":true},{"nombre":"Pollo","es_alergeno":false}]',
+    ].join("\n");
+
+    for (const model of OPENROUTER_MODELS) {
+        try {
+            const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    model,
+                    messages: [
+                        { role: "system", content: "Devuelve solo JSON válido, sin explicaciones." },
+                        { role: "user", content: prompt },
+                    ],
+                    max_tokens: 550,
+                    temperature: 0.2,
+                }),
+                signal: AbortSignal.timeout(15000),
+            });
+
+            if (!resp.ok) continue;
+            const json: any = await resp.json().catch(() => null);
+            const raw = json?.choices?.[0]?.message?.content;
+            if (typeof raw !== "string" || !raw.trim()) continue;
+
+            const matchArr = raw.match(/\[[\s\S]*\]/);
+            if (!matchArr) continue;
+
+            const parsed = JSON.parse(matchArr[0]);
+            if (!Array.isArray(parsed)) continue;
+
+            const limpios: IngredienteSugerido[] = [];
+            const vistos = new Set<string>();
+            for (const item of parsed) {
+                const nom = typeof item?.nombre === "string" ? item.nombre.trim().slice(0, 100) : "";
+                if (!nom) continue;
+                const key = normalizar(nom);
+                if (vistos.has(key)) continue;
+                vistos.add(key);
+
+                // Asegurar es_alergeno=true si coincide con alérgenos críticos conocidos
+                const coincideAlergeno = GRUPOS_ALERGENOS.filter((g) => g.clave !== "picante").some(
+                    (g) => g.palabrasIngrediente.some((pal) => key.includes(pal))
+                );
+                limpios.push({
+                    nombre: nom,
+                    es_alergeno: Boolean(item?.es_alergeno) || coincideAlergeno,
+                });
+            }
+
+            if (limpios.length > 0) {
+                return limpios.slice(0, 12);
+            }
+        } catch {
+            continue;
+        }
+    }
+
+    return [];
+}
+
+router.post("/sugerir-ingredientes", async (req: Request, res: Response) => {
+    try {
+        const nombre = typeof req.body?.nombre === "string" ? req.body.nombre.trim() : "";
+        const descripcion =
+            typeof req.body?.descripcion === "string" ? req.body.descripcion.trim() : "";
+
+        if (!nombre) {
+            return res.status(400).json({ error: "Debes indicar el nombre del plato" });
+        }
+
+        const sugeridosIA = await sugerirIngredientesConOpenRouter(nombre, descripcion);
+        if (sugeridosIA.length > 0) {
+            return res.status(200).json({
+                plato: nombre,
+                ingredientes: sugeridosIA,
+                fuente: "ia",
+            });
+        }
+
+        const sugeridosBase = obtenerIngredientesReferenciales(nombre, descripcion);
+        if (sugeridosBase.length > 0) {
+            return res.status(200).json({
+                plato: nombre,
+                ingredientes: sugeridosBase,
+                fuente: "recetario",
+            });
+        }
+
+        return res.status(200).json({
+            plato: nombre,
+            ingredientes: [],
+            fuente: "sin_coincidencia",
+            mensaje: "No se pudo detectar automáticamente; puedes agregar los ingredientes manualmente.",
+        });
+    } catch (error: any) {
+        console.error("Error al sugerir ingredientes con IA:", error?.message || error);
+        return res.status(500).json({ error: "No se pudieron sugerir ingredientes en este momento" });
+    }
+});
 
 router.post("/chat", async (req: Request, res: Response) => {
     try {
@@ -347,10 +913,17 @@ router.post("/chat", async (req: Request, res: Response) => {
         const menuDatos = await obtenerMenuCompletoIA().catch(() => []);
         const menuIds = new Set<number>(menuDatos.map((p: any) => Number(p.id)));
 
+        const alergenosDetectados = detectarAlergenosUsuario(mensaje, historial);
+        const analisisAlergia = analizarCompatibilidadMenu(menuDatos, alergenosDetectados);
+        const idsDescartados = new Set<number>(analisisAlergia.descartados.map((d) => d.id));
+
         let textoCrudo = "";
 
-        // 1. En local (o si IA_SERVICE_URL externo está configurado), intentar Python FastAPI
-        const usarPythonLocal = !process.env.VERCEL || Boolean(process.env.IA_SERVICE_URL);
+        // 1. En local (o si IA_SERVICE_URL externo está configurado) intentar Python FastAPI
+        //    excepto si hay alergias detectadas (donde Node ya tiene el análisis enriquecido + recetario)
+        const usarPythonLocal =
+            (!process.env.VERCEL || Boolean(process.env.IA_SERVICE_URL)) &&
+            alergenosDetectados.length === 0;
         if (usarPythonLocal) {
             try {
                 const response = await fetch(`${IA_SERVICE_URL}/chat`, {
@@ -368,17 +941,19 @@ router.post("/chat", async (req: Request, res: Response) => {
             }
         }
 
-        // 2. Respaldo directo en Node/Express (Vercel o si Python no está activo)
+        // 2. OpenRouter directo en Node/Express (Vercel y consultas de alergias/ingredientes)
         if (!textoCrudo) {
             textoCrudo = await responderDirectoOpenRouter(
                 mensaje,
                 historial,
                 menuDatos,
-                carritoActual
+                carritoActual,
+                alergenosDetectados,
+                analisisAlergia
             );
         }
 
-        // 3. Extraer acciones estructuradas de la etiqueta LLM + refuerzo determinístico por contexto
+        // 3. Extraer acciones estructuradas + refuerzo determinístico por contexto
         const { textoLimpio, acciones: accionesEtiqueta } = extraerAccionesDeEtiqueta(
             textoCrudo,
             menuIds
@@ -387,12 +962,19 @@ router.post("/chat", async (req: Request, res: Response) => {
             mensaje,
             historial,
             menuDatos,
-            accionesEtiqueta
+            accionesEtiqueta,
+            idsDescartados
         );
 
         let respuestaFinal = textoLimpio;
         if (!respuestaFinal) {
-            respuestaFinal = respuestaRespaldoMenu(mensaje, menuDatos, acciones);
+            respuestaFinal = respuestaRespaldoMenu(
+                mensaje,
+                menuDatos,
+                acciones,
+                alergenosDetectados,
+                analisisAlergia
+            );
         } else if (
             acciones.agregar.length > 0 &&
             !/agreg|añad|orden|carrito|pagar|yape|caja/i.test(respuestaFinal)
@@ -419,6 +1001,8 @@ router.post("/chat", async (req: Request, res: Response) => {
             respuesta: respuestaFinal,
             historial: nuevoHistorial,
             acciones,
+            alergenos_detectados: alergenosDetectados.map((a) => a.etiqueta),
+            platos_descartados: analisisAlergia.descartados,
         });
     } catch (error: any) {
         console.error("Error al procesar chat IA:", error?.message || error);

@@ -1,14 +1,39 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+    AlertTriangle,
+    Check,
+    Leaf,
+    Pencil,
+    Plus,
+    QrCode,
+    RefreshCw,
+    Sparkles,
+    Tag,
+    Trash2,
+    Upload,
+    Utensils,
+    X,
+} from "lucide-react";
+import {
+    actualizarCategoria,
     actualizarDisponibilidadProducto,
     actualizarEstadoCategoria,
+    actualizarIngrediente,
+    actualizarProducto,
+    asignarIngredienteProducto,
+    asignarIngredientesLote,
     crearCategoria,
+    crearIngrediente,
     crearMesa,
     crearProducto,
+    eliminarIngrediente,
     obtenerCategorias,
+    obtenerIngredientes,
     obtenerMesas,
     obtenerProductosAdmin,
+    quitarIngredienteProducto,
     subirImagenProducto,
+    sugerirIngredientesIA,
 } from "../services/api";
 import MesaQRCard from "./MesaQRCard";
 
@@ -29,6 +54,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
     });
     const [productos, setProductos] = useState([]);
     const [categorias, setCategorias] = useState([]);
+    const [ingredientesCatalogo, setIngredientesCatalogo] = useState([]);
     const [mesas, setMesas] = useState([]);
     const [cargando, setCargando] = useState(true);
     const [feedback, setFeedback] = useState(null);
@@ -39,12 +65,37 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
     const [platoPrecio, setPlatoPrecio] = useState("");
     const [platoCategoriaId, setPlatoCategoriaId] = useState("");
     const [platoArchivo, setPlatoArchivo] = useState(null);
+    const [autoDetectarIA, setAutoDetectarIA] = useState(true);
     const [guardandoPlato, setGuardandoPlato] = useState(false);
     const [subiendoId, setSubiendoId] = useState(null);
 
-    // Form nueva categoría
+    // Modal editar plato (PATCH /api/menu/productos/:id)
+    const [platoEditando, setPlatoEditando] = useState(null);
+    const [editNombre, setEditNombre] = useState("");
+    const [editDesc, setEditDesc] = useState("");
+    const [editPrecio, setEditPrecio] = useState("");
+    const [editCatId, setEditCatId] = useState("");
+    const [guardandoEdicion, setGuardandoEdicion] = useState(false);
+
+    // Modal ingredientes del plato + detección con IA
+    const [platoIngId, setPlatoIngId] = useState(null);
+    const [ingSeleccionadoId, setIngSeleccionadoId] = useState("");
+    const [nuevoIngNombre, setNuevoIngNombre] = useState("");
+    const [nuevoIngAlergeno, setNuevoIngAlergeno] = useState(false);
+    const [sugiriendoIA, setSugiriendoIA] = useState(false);
+    const [sugerenciasIA, setSugerenciasIA] = useState([]);
+    const [guardandoIng, setGuardandoIng] = useState(false);
+
+    // Form catálogo global de ingredientes
+    const [catIngNombre, setCatIngNombre] = useState("");
+    const [catIngAlergeno, setCatIngAlergeno] = useState(false);
+    const [guardandoCatIng, setGuardandoCatIng] = useState(false);
+
+    // Form nueva / editar categoría
     const [catNombre, setCatNombre] = useState("");
     const [guardandoCat, setGuardandoCat] = useState(false);
+    const [editandoCatId, setEditandoCatId] = useState(null);
+    const [editandoCatNombre, setEditandoCatNombre] = useState("");
 
     // Form nueva mesa
     const [mesaNumero, setMesaNumero] = useState("");
@@ -55,13 +106,15 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
     const cargarDatos = useCallback(async () => {
         setCargando(true);
         try {
-            const [listaProd, listaCat, listaMesas] = await Promise.all([
+            const [listaProd, listaCat, listaIng, listaMesas] = await Promise.all([
                 obtenerProductosAdmin(),
                 obtenerCategorias(),
+                obtenerIngredientes(),
                 obtenerMesas(),
             ]);
             setProductos(listaProd);
             setCategorias(listaCat);
+            setIngredientesCatalogo(listaIng);
             setMesas(listaMesas);
             if (!platoCategoriaId && listaCat.length > 0) {
                 setPlatoCategoriaId(String(listaCat[0].id));
@@ -77,20 +130,37 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
         cargarDatos();
     }, [cargarDatos]);
 
+    const platoIngActivo = productos.find((p) => p.id === platoIngId) || null;
+
     const handleCrearPlato = async (e) => {
         e.preventDefault();
         setGuardandoPlato(true);
         setFeedback(null);
         try {
+            const nombreLimpio = platoNombre.trim();
+            const descLimpia = platoDesc.trim();
             const nuevo = await crearProducto({
                 categoria_id: Number(platoCategoriaId),
-                nombre: platoNombre.trim(),
-                descripcion: platoDesc.trim() || null,
+                nombre: nombreLimpio,
+                descripcion: descLimpia || null,
                 precio: Number(platoPrecio),
             });
 
             if (platoArchivo && nuevo?.id) {
                 await subirImagenProducto(nuevo.id, platoArchivo);
+            }
+
+            let notaIA = "";
+            if (autoDetectarIA && nuevo?.id) {
+                try {
+                    const respIA = await sugerirIngredientesIA(nombreLimpio, descLimpia);
+                    if (Array.isArray(respIA?.ingredientes) && respIA.ingredientes.length > 0) {
+                        await asignarIngredientesLote(nuevo.id, respIA.ingredientes);
+                        notaIA = ` y ${respIA.ingredientes.length} ingredientes detectados por IA`;
+                    }
+                } catch {
+                    // no bloquear creación si la IA tarda
+                }
             }
 
             setPlatoNombre("");
@@ -99,13 +169,48 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
             setPlatoArchivo(null);
             setFeedback({
                 type: "success",
-                message: `Plato "${nuevo.nombre}" creado correctamente${platoArchivo ? " con foto en Cloudinary" : ""}.`,
+                message: `Plato "${nuevo.nombre}" creado correctamente${
+                    platoArchivo ? " con foto en Cloudinary" : ""
+                }${notaIA}.`,
             });
             await cargarDatos();
         } catch (err) {
             setFeedback({ type: "error", message: err.message });
         } finally {
             setGuardandoPlato(false);
+        }
+    };
+
+    const abrirEditarPlato = (plato) => {
+        setPlatoEditando(plato);
+        setEditNombre(plato.nombre || "");
+        setEditDesc(plato.descripcion || "");
+        setEditPrecio(String(plato.precio ?? ""));
+        setEditCatId(String(plato.categoria_id ?? ""));
+    };
+
+    const handleGuardarEdicionPlato = async (e) => {
+        e.preventDefault();
+        if (!platoEditando) return;
+        setGuardandoEdicion(true);
+        setFeedback(null);
+        try {
+            await actualizarProducto(platoEditando.id, {
+                categoria_id: Number(editCatId),
+                nombre: editNombre.trim(),
+                descripcion: editDesc.trim() || null,
+                precio: Number(editPrecio),
+            });
+            setPlatoEditando(null);
+            setFeedback({
+                type: "success",
+                message: `Plato "${editNombre.trim()}" actualizado correctamente.`,
+            });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setGuardandoEdicion(false);
         }
     };
 
@@ -134,12 +239,166 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
         setFeedback(null);
         try {
             await actualizarDisponibilidadProducto(plato.id, !plato.disponible);
+            setFeedback({
+                type: "success",
+                message: `Plato "${plato.nombre}" marcado como ${
+                    !plato.disponible ? "activo" : "oculto"
+                }.`,
+            });
             await cargarDatos();
         } catch (err) {
             setFeedback({ type: "error", message: err.message });
         }
     };
 
+    // Gestión de ingredientes por plato
+    const abrirModalIngredientes = (plato) => {
+        setPlatoIngId(plato.id);
+        setIngSeleccionadoId("");
+        setNuevoIngNombre("");
+        setNuevoIngAlergeno(false);
+        setSugerenciasIA([]);
+    };
+
+    const handleDetectarIngredientesIA = async () => {
+        if (!platoIngActivo) return;
+        setSugiriendoIA(true);
+        setFeedback(null);
+        try {
+            const resp = await sugerirIngredientesIA(
+                platoIngActivo.nombre,
+                platoIngActivo.descripcion || ""
+            );
+            const lista = Array.isArray(resp?.ingredientes) ? resp.ingredientes : [];
+            setSugerenciasIA(lista.map((item) => ({ ...item, seleccionado: true })));
+            if (lista.length === 0) {
+                setFeedback({
+                    type: "error",
+                    message:
+                        resp?.mensaje ||
+                        "La IA no encontró sugerencias automáticas; agrégalos manualmente.",
+                });
+            }
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setSugiriendoIA(false);
+        }
+    };
+
+    const handleGuardarSugerenciasIA = async () => {
+        if (!platoIngActivo) return;
+        const seleccionados = sugerenciasIA
+            .filter((s) => s.seleccionado)
+            .map(({ nombre, es_alergeno }) => ({ nombre, es_alergeno }));
+        if (seleccionados.length === 0) return;
+
+        setGuardandoIng(true);
+        setFeedback(null);
+        try {
+            await asignarIngredientesLote(platoIngActivo.id, seleccionados);
+            setSugerenciasIA([]);
+            setFeedback({
+                type: "success",
+                message: `Se guardaron ${seleccionados.length} ingredientes en "${platoIngActivo.nombre}".`,
+            });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setGuardandoIng(false);
+        }
+    };
+
+    const handleAsignarIngredienteExistente = async (e) => {
+        e.preventDefault();
+        if (!platoIngActivo || !ingSeleccionadoId) return;
+        setGuardandoIng(true);
+        setFeedback(null);
+        try {
+            await asignarIngredienteProducto(platoIngActivo.id, Number(ingSeleccionadoId));
+            setIngSeleccionadoId("");
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setGuardandoIng(false);
+        }
+    };
+
+    const handleCrearYAsignarIngrediente = async (e) => {
+        e.preventDefault();
+        if (!platoIngActivo || !nuevoIngNombre.trim()) return;
+        setGuardandoIng(true);
+        setFeedback(null);
+        try {
+            await asignarIngredientesLote(platoIngActivo.id, [
+                { nombre: nuevoIngNombre.trim(), es_alergeno: nuevoIngAlergeno },
+            ]);
+            setNuevoIngNombre("");
+            setNuevoIngAlergeno(false);
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setGuardandoIng(false);
+        }
+    };
+
+    const handleQuitarIngredienteDePlato = async (productoId, ingredienteId) => {
+        setFeedback(null);
+        try {
+            await quitarIngredienteProducto(productoId, ingredienteId);
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        }
+    };
+
+    // Catálogo global de ingredientes
+    const handleCrearIngredienteGlobal = async (e) => {
+        e.preventDefault();
+        if (!catIngNombre.trim()) return;
+        setGuardandoCatIng(true);
+        setFeedback(null);
+        try {
+            await crearIngrediente({
+                nombre: catIngNombre.trim(),
+                es_alergeno: catIngAlergeno,
+            });
+            setCatIngNombre("");
+            setCatIngAlergeno(false);
+            setFeedback({ type: "success", message: "Ingrediente registrado en el catálogo." });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setGuardandoCatIng(false);
+        }
+    };
+
+    const handleToggleAlergenoGlobal = async (ing) => {
+        setFeedback(null);
+        try {
+            await actualizarIngrediente(ing.id, { es_alergeno: !ing.es_alergeno });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        }
+    };
+
+    const handleEliminarIngredienteGlobal = async (ing) => {
+        setFeedback(null);
+        try {
+            await eliminarIngrediente(ing.id);
+            setFeedback({ type: "success", message: `Ingrediente "${ing.nombre}" eliminado.` });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        }
+    };
+
+    // Categorías
     const handleCrearCategoria = async (e) => {
         e.preventDefault();
         if (!catNombre.trim()) return;
@@ -157,6 +416,20 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
         }
     };
 
+    const handleGuardarNombreCategoria = async (id) => {
+        if (!editandoCatNombre.trim()) return;
+        setFeedback(null);
+        try {
+            await actualizarCategoria(id, editandoCatNombre.trim());
+            setEditandoCatId(null);
+            setEditandoCatNombre("");
+            setFeedback({ type: "success", message: "Categoría actualizada." });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        }
+    };
+
     const handleToggleCategoria = async (cat) => {
         setFeedback(null);
         try {
@@ -167,6 +440,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
         }
     };
 
+    // Mesas
     const handleCrearMesa = async (e) => {
         e.preventDefault();
         setGuardandoMesa(true);
@@ -199,7 +473,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                     <div>
                         <h2>Panel de Administrador</h2>
                         <p className="mesa-meta">
-                            Administra platos, fotos en Cloudinary, categorías y mesas QR.
+                            Administra platos, edición, fotos en Cloudinary, ingredientes/alérgenos para la IA y mesas QR.
                         </p>
                     </div>
                     <button
@@ -208,7 +482,8 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                         disabled={cargando}
                         onClick={cargarDatos}
                     >
-                        {cargando ? "Actualizando..." : "Actualizar"}
+                        <RefreshCw size={14} className={cargando ? "spin-icon" : ""} />
+                        <span>{cargando ? "Actualizando..." : "Actualizar"}</span>
                     </button>
                 </div>
 
@@ -218,13 +493,23 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                         className={`pill ${subVista === "platos" ? "active" : ""}`}
                         onClick={() => setSubVista("platos")}
                     >
+                        <Utensils size={14} style={{ marginRight: 5, verticalAlign: -2 }} />
                         Platos y Fotos ({productos.length})
+                    </button>
+                    <button
+                        type="button"
+                        className={`pill ${subVista === "ingredientes" ? "active" : ""}`}
+                        onClick={() => setSubVista("ingredientes")}
+                    >
+                        <Leaf size={14} style={{ marginRight: 5, verticalAlign: -2 }} />
+                        Ingredientes y Alérgenos ({ingredientesCatalogo.length})
                     </button>
                     <button
                         type="button"
                         className={`pill ${subVista === "categorias" ? "active" : ""}`}
                         onClick={() => setSubVista("categorias")}
                     >
+                        <Tag size={14} style={{ marginRight: 5, verticalAlign: -2 }} />
                         Categorías ({categorias.length})
                     </button>
                     <button
@@ -232,6 +517,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                         className={`pill ${subVista === "mesas" ? "active" : ""}`}
                         onClick={() => setSubVista("mesas")}
                     >
+                        <QrCode size={14} style={{ marginRight: 5, verticalAlign: -2 }} />
                         Mesas ({mesas.length})
                     </button>
                 </div>
@@ -261,7 +547,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                 className="input"
                                 type="text"
                                 required
-                                placeholder="Nombre del plato (ej. Lomo Saltado)"
+                                placeholder="Nombre del plato (ej. Ají de Gallina)"
                                 value={platoNombre}
                                 onChange={(e) => setPlatoNombre(e.target.value)}
                             />
@@ -306,20 +592,32 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                             value={platoDesc}
                             onChange={(e) => setPlatoDesc(e.target.value)}
                         />
+                        <label className="admin-check-row">
+                            <input
+                                type="checkbox"
+                                checked={autoDetectarIA}
+                                onChange={(e) => setAutoDetectarIA(e.target.checked)}
+                            />
+                            <Sparkles size={15} />
+                            <span>
+                                Detectar y guardar automáticamente ingredientes y alérgenos con IA al crear el plato
+                            </span>
+                        </label>
                         <div>
                             <button
                                 type="submit"
                                 className="btn btn-primary btn-sm"
                                 disabled={guardandoPlato || !platoCategoriaId}
                             >
-                                {guardandoPlato ? "Guardando..." : "+ Crear plato"}
+                                <Plus size={15} />
+                                <span>{guardandoPlato ? "Guardando..." : "Crear plato"}</span>
                             </button>
                         </div>
                     </form>
 
                     <div className="card">
                         <div className="section-header">
-                            <h2>Catálogo de platos y fotos (Cloudinary)</h2>
+                            <h2>Catálogo de platos, fotos e ingredientes</h2>
                         </div>
                         {productos.length === 0 ? (
                             <div className="empty-state">No hay platos registrados.</div>
@@ -327,6 +625,9 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                             <div className="photos-grid">
                                 {productos.map((plato) => {
                                     const subiendo = subiendoId === plato.id;
+                                    const listaIng = Array.isArray(plato.ingredientes)
+                                        ? plato.ingredientes
+                                        : [];
                                     return (
                                         <div key={plato.id} className="photo-item-card">
                                             {plato.imagen_url ? (
@@ -363,16 +664,84 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                                     {plato.categoria} ·{" "}
                                                     {formatearPrecio(plato.precio)}
                                                 </span>
+                                                {plato.descripcion && (
+                                                    <p className="admin-dish-desc">
+                                                        {plato.descripcion}
+                                                    </p>
+                                                )}
+
+                                                {/* Ingredientes asignados */}
+                                                <div className="ing-chips-wrap">
+                                                    {listaIng.length === 0 ? (
+                                                        <span className="ing-empty-note">
+                                                            Sin ingredientes (la IA usará receta típica)
+                                                        </span>
+                                                    ) : (
+                                                        listaIng.map((ing) => (
+                                                            <span
+                                                                key={ing.id}
+                                                                className={`ing-chip ${
+                                                                    ing.es_alergeno
+                                                                        ? "ing-chip-alergeno"
+                                                                        : ""
+                                                                }`}
+                                                            >
+                                                                {ing.es_alergeno && (
+                                                                    <AlertTriangle size={11} />
+                                                                )}
+                                                                <span>{ing.nombre}</span>
+                                                                <button
+                                                                    type="button"
+                                                                    className="ing-chip-remove"
+                                                                    title="Quitar ingrediente"
+                                                                    onClick={() =>
+                                                                        handleQuitarIngredienteDePlato(
+                                                                            plato.id,
+                                                                            ing.id
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <X size={11} />
+                                                                </button>
+                                                            </span>
+                                                        ))
+                                                    )}
+                                                </div>
+
+                                                <div className="photo-actions-row">
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-secondary btn-sm"
+                                                        onClick={() => abrirEditarPlato(plato)}
+                                                    >
+                                                        <Pencil size={13} />
+                                                        <span>Editar</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-dark btn-sm"
+                                                        onClick={() =>
+                                                            abrirModalIngredientes(plato)
+                                                        }
+                                                    >
+                                                        <Sparkles size={13} />
+                                                        <span>Ingredientes</span>
+                                                    </button>
+                                                </div>
+
                                                 <label
                                                     className={`upload-label ${
                                                         subiendo ? "disabled" : ""
                                                     }`}
                                                 >
-                                                    {subiendo
-                                                        ? "Subiendo a Cloudinary..."
-                                                        : plato.imagen_url
-                                                        ? "Cambiar foto"
-                                                        : "Subir foto"}
+                                                    <Upload size={13} />
+                                                    <span>
+                                                        {subiendo
+                                                            ? "Subiendo a Cloudinary..."
+                                                            : plato.imagen_url
+                                                            ? "Cambiar foto"
+                                                            : "Subir foto"}
+                                                    </span>
                                                     <input
                                                         type="file"
                                                         accept="image/*"
@@ -404,6 +773,96 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                 </div>
             )}
 
+            {subVista === "ingredientes" && (
+                <div className="admin-stack">
+                    <form className="card admin-form" onSubmit={handleCrearIngredienteGlobal}>
+                        <div className="section-header">
+                            <h2>Nuevo ingrediente / alérgeno</h2>
+                        </div>
+                        <div className="inline-form">
+                            <input
+                                className="input"
+                                type="text"
+                                required
+                                placeholder="Ej. Leche evaporada, Maní, Queso parmesano, Pan (gluten)"
+                                value={catIngNombre}
+                                onChange={(e) => setCatIngNombre(e.target.value)}
+                            />
+                            <label className="admin-check-inline">
+                                <input
+                                    type="checkbox"
+                                    checked={catIngAlergeno}
+                                    onChange={(e) => setCatIngAlergeno(e.target.checked)}
+                                />
+                                <span>Es alérgeno</span>
+                            </label>
+                            <button
+                                type="submit"
+                                className="btn btn-primary btn-sm"
+                                disabled={guardandoCatIng}
+                            >
+                                <Plus size={14} />
+                                <span>{guardandoCatIng ? "Guardando..." : "Agregar"}</span>
+                            </button>
+                        </div>
+                    </form>
+
+                    <div className="card">
+                        <div className="section-header">
+                            <div>
+                                <h2>Catálogo global de ingredientes</h2>
+                                <p className="mesa-meta">
+                                    La IA consulta estos ingredientes y sus alertas de alérgenos al recomendar platos.
+                                </p>
+                            </div>
+                        </div>
+                        {ingredientesCatalogo.length === 0 ? (
+                            <div className="empty-state">
+                                Aún no hay ingredientes registrados. Puedes crearlos aquí o usar el botón "Ingredientes" en cada plato para detectarlos con IA.
+                            </div>
+                        ) : (
+                            <div className="simple-list">
+                                {ingredientesCatalogo.map((ing) => (
+                                    <div key={ing.id} className="simple-list-row">
+                                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                                            <strong>{ing.nombre}</strong>
+                                            <span
+                                                className={`badge ${
+                                                    ing.es_alergeno
+                                                        ? "badge-cancelado"
+                                                        : "badge-listo"
+                                                }`}
+                                            >
+                                                {ing.es_alergeno ? "Alérgeno" : "Normal"}
+                                            </span>
+                                        </div>
+                                        <div className="toolbar-actions">
+                                            <button
+                                                type="button"
+                                                className="btn btn-secondary btn-sm"
+                                                onClick={() => handleToggleAlergenoGlobal(ing)}
+                                            >
+                                                {ing.es_alergeno
+                                                    ? "Quitar alérgeno"
+                                                    : "Marcar alérgeno"}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="btn btn-secondary btn-sm"
+                                                title="Eliminar ingrediente"
+                                                onClick={() => handleEliminarIngredienteGlobal(ing)}
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {subVista === "categorias" && (
                 <div className="admin-stack">
                     <form className="card admin-form" onSubmit={handleCrearCategoria}>
@@ -424,7 +883,8 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                 className="btn btn-primary btn-sm"
                                 disabled={guardandoCat}
                             >
-                                {guardandoCat ? "Guardando..." : "+ Agregar"}
+                                <Plus size={14} />
+                                <span>{guardandoCat ? "Guardando..." : "Agregar"}</span>
                             </button>
                         </div>
                     </form>
@@ -434,32 +894,83 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                             <h2>Categorías registradas</h2>
                         </div>
                         <div className="simple-list">
-                            {categorias.map((cat) => (
-                                <div key={cat.id} className="simple-list-row">
-                                    <div>
-                                        <strong>{cat.nombre}</strong>
-                                        <span className="mesa-meta"> · ID #{cat.id}</span>
+                            {categorias.map((cat) => {
+                                const editando = editandoCatId === cat.id;
+                                return (
+                                    <div key={cat.id} className="simple-list-row">
+                                        {editando ? (
+                                            <div className="inline-form" style={{ flex: 1 }}>
+                                                <input
+                                                    className="input"
+                                                    type="text"
+                                                    value={editandoCatNombre}
+                                                    onChange={(e) =>
+                                                        setEditandoCatNombre(e.target.value)
+                                                    }
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-primary btn-sm"
+                                                    onClick={() =>
+                                                        handleGuardarNombreCategoria(cat.id)
+                                                    }
+                                                >
+                                                    <Check size={14} />
+                                                    <span>Guardar</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-secondary btn-sm"
+                                                    onClick={() => setEditandoCatId(null)}
+                                                >
+                                                    Cancelar
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div>
+                                                    <strong>{cat.nombre}</strong>
+                                                    <span className="mesa-meta">
+                                                        {" "}
+                                                        · ID #{cat.id}
+                                                    </span>
+                                                </div>
+                                                <div className="toolbar-actions">
+                                                    <span
+                                                        className={`badge ${
+                                                            cat.activo
+                                                                ? "badge-listo"
+                                                                : "badge-cancelado"
+                                                        }`}
+                                                    >
+                                                        {cat.activo ? "Activa" : "Inactiva"}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-secondary btn-sm"
+                                                        onClick={() => {
+                                                            setEditandoCatId(cat.id);
+                                                            setEditandoCatNombre(cat.nombre);
+                                                        }}
+                                                    >
+                                                        <Pencil size={13} />
+                                                        <span>Editar</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-secondary btn-sm"
+                                                        onClick={() =>
+                                                            handleToggleCategoria(cat)
+                                                        }
+                                                    >
+                                                        {cat.activo ? "Desactivar" : "Activar"}
+                                                    </button>
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
-                                    <div className="toolbar-actions">
-                                        <span
-                                            className={`badge ${
-                                                cat.activo
-                                                    ? "badge-listo"
-                                                    : "badge-cancelado"
-                                            }`}
-                                        >
-                                            {cat.activo ? "Activa" : "Inactiva"}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            className="btn btn-secondary btn-sm"
-                                            onClick={() => handleToggleCategoria(cat)}
-                                        >
-                                            {cat.activo ? "Desactivar" : "Activar"}
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
@@ -502,7 +1013,8 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                 className="btn btn-primary btn-sm"
                                 disabled={guardandoMesa}
                             >
-                                {guardandoMesa ? "Creando..." : "+ Crear mesa"}
+                                <Plus size={14} />
+                                <span>{guardandoMesa ? "Creando..." : "Crear mesa"}</span>
                             </button>
                         </div>
                     </form>
@@ -528,14 +1040,14 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                     type="url"
                                     value={urlBaseQr}
                                     onChange={(e) => setUrlBaseQr(e.target.value)}
-                                    placeholder="http://192.168.1.15:5173"
+                                    placeholder="https://el-sazon-gamma.vercel.app"
                                 />
                                 <button
                                     type="button"
                                     className="btn btn-secondary btn-sm"
-                                    onClick={() => setUrlBaseQr(DEFAULT_LAN_ORIGIN)}
+                                    onClick={() => setUrlBaseQr(window.location.origin)}
                                 >
-                                    Usar IP de red
+                                    Usar dominio actual
                                 </button>
                             </div>
                         </div>
@@ -554,6 +1066,342 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                 ))}
                             </div>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Editar Plato (PATCH /api/menu/productos/:id) */}
+            {platoEditando && (
+                <div
+                    className="ia-backdrop"
+                    onClick={() => setPlatoEditando(null)}
+                >
+                    <div
+                        className="admin-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Editar plato"
+                    >
+                        <div className="admin-modal-header">
+                            <div>
+                                <h3>Editar plato</h3>
+                                <p className="mesa-meta">ID #{platoEditando.id}</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setPlatoEditando(null)}
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+
+                        <form className="admin-modal-body" onSubmit={handleGuardarEdicionPlato}>
+                            <label className="admin-field-label">
+                                Nombre del plato
+                                <input
+                                    className="input"
+                                    type="text"
+                                    required
+                                    value={editNombre}
+                                    onChange={(e) => setEditNombre(e.target.value)}
+                                />
+                            </label>
+
+                            <label className="admin-field-label">
+                                Categoría
+                                <select
+                                    className="input"
+                                    required
+                                    value={editCatId}
+                                    onChange={(e) => setEditCatId(e.target.value)}
+                                >
+                                    {categorias.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.nombre}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+
+                            <label className="admin-field-label">
+                                Precio (S/)
+                                <input
+                                    className="input"
+                                    type="number"
+                                    step="0.10"
+                                    min="0"
+                                    required
+                                    value={editPrecio}
+                                    onChange={(e) => setEditPrecio(e.target.value)}
+                                />
+                            </label>
+
+                            <label className="admin-field-label">
+                                Descripción
+                                <input
+                                    className="input"
+                                    type="text"
+                                    placeholder="Descripción del plato (opcional)"
+                                    value={editDesc}
+                                    onChange={(e) => setEditDesc(e.target.value)}
+                                />
+                            </label>
+
+                            <div className="admin-modal-actions">
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    onClick={() => setPlatoEditando(null)}
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary btn-sm"
+                                    disabled={guardandoEdicion}
+                                >
+                                    <Check size={14} />
+                                    <span>
+                                        {guardandoEdicion ? "Guardando..." : "Guardar cambios"}
+                                    </span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Ingredientes y Alérgenos del Plato + IA */}
+            {platoIngActivo && (
+                <div className="ia-backdrop" onClick={() => setPlatoIngId(null)}>
+                    <div
+                        className="admin-modal admin-modal-lg"
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Ingredientes del plato"
+                    >
+                        <div className="admin-modal-header">
+                            <div>
+                                <h3>Ingredientes: {platoIngActivo.nombre}</h3>
+                                <p className="mesa-meta">
+                                    Configura los ingredientes y alérgenos para que la IA filtre recomendaciones con precisión.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setPlatoIngId(null)}
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+
+                        <div className="admin-modal-body">
+                            {/* Sección IA: detectar ingredientes automáticamente */}
+                            <div className="ia-ing-box">
+                                <div className="ia-ing-box-head">
+                                    <div>
+                                        <strong>Asistente de receta con IA</strong>
+                                        <p className="mesa-meta">
+                                            Detecta automáticamente ingredientes y alérgenos típicos de "{platoIngActivo.nombre}".
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="btn btn-dark btn-sm"
+                                        disabled={sugiriendoIA}
+                                        onClick={handleDetectarIngredientesIA}
+                                    >
+                                        <Sparkles size={14} />
+                                        <span>
+                                            {sugiriendoIA
+                                                ? "Analizando..."
+                                                : "Detectar con IA"}
+                                        </span>
+                                    </button>
+                                </div>
+
+                                {sugerenciasIA.length > 0 && (
+                                    <div className="ia-ing-preview">
+                                        <div className="ia-ing-list">
+                                            {sugerenciasIA.map((sug, idx) => (
+                                                <div key={idx} className="ia-ing-row">
+                                                    <label className="ia-ing-check">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={sug.seleccionado}
+                                                            onChange={(e) => {
+                                                                const checked = e.target.checked;
+                                                                setSugerenciasIA((prev) =>
+                                                                    prev.map((item, i) =>
+                                                                        i === idx
+                                                                            ? {
+                                                                                  ...item,
+                                                                                  seleccionado:
+                                                                                      checked,
+                                                                              }
+                                                                            : item
+                                                                    )
+                                                                );
+                                                            }}
+                                                        />
+                                                        <span>{sug.nombre}</span>
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        className={`ing-chip ${
+                                                            sug.es_alergeno
+                                                                ? "ing-chip-alergeno"
+                                                                : ""
+                                                        }`}
+                                                        onClick={() =>
+                                                            setSugerenciasIA((prev) =>
+                                                                prev.map((item, i) =>
+                                                                    i === idx
+                                                                        ? {
+                                                                              ...item,
+                                                                              es_alergeno:
+                                                                                  !item.es_alergeno,
+                                                                          }
+                                                                        : item
+                                                                )
+                                                            )
+                                                        }
+                                                    >
+                                                        {sug.es_alergeno && (
+                                                            <AlertTriangle size={11} />
+                                                        )}
+                                                        <span>
+                                                            {sug.es_alergeno
+                                                                ? "Alérgeno"
+                                                                : "Normal"}
+                                                        </span>
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="btn btn-primary btn-sm btn-full"
+                                            disabled={guardandoIng}
+                                            onClick={handleGuardarSugerenciasIA}
+                                        >
+                                            <Check size={14} />
+                                            <span>
+                                                {guardandoIng
+                                                    ? "Guardando..."
+                                                    : "Guardar ingredientes seleccionados"}
+                                            </span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Ingredientes actuales del plato */}
+                            <div>
+                                <div className="admin-field-label" style={{ marginBottom: "0.45rem" }}>
+                                    Ingredientes actuales ({(platoIngActivo.ingredientes || []).length})
+                                </div>
+                                <div className="ing-chips-wrap">
+                                    {(platoIngActivo.ingredientes || []).length === 0 ? (
+                                        <span className="ing-empty-note">
+                                            Aún no tiene ingredientes vinculados.
+                                        </span>
+                                    ) : (
+                                        (platoIngActivo.ingredientes || []).map((ing) => (
+                                            <span
+                                                key={ing.id}
+                                                className={`ing-chip ${
+                                                    ing.es_alergeno ? "ing-chip-alergeno" : ""
+                                                }`}
+                                            >
+                                                {ing.es_alergeno && <AlertTriangle size={11} />}
+                                                <span>{ing.nombre}</span>
+                                                <button
+                                                    type="button"
+                                                    className="ing-chip-remove"
+                                                    onClick={() =>
+                                                        handleQuitarIngredienteDePlato(
+                                                            platoIngActivo.id,
+                                                            ing.id
+                                                        )
+                                                    }
+                                                >
+                                                    <X size={11} />
+                                                </button>
+                                            </span>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Asignar ingrediente existente */}
+                            {ingredientesCatalogo.length > 0 && (
+                                <form
+                                    className="inline-form"
+                                    onSubmit={handleAsignarIngredienteExistente}
+                                >
+                                    <select
+                                        className="input"
+                                        value={ingSeleccionadoId}
+                                        onChange={(e) => setIngSeleccionadoId(e.target.value)}
+                                    >
+                                        <option value="">
+                                            Elegir ingrediente existente...
+                                        </option>
+                                        {ingredientesCatalogo.map((ing) => (
+                                            <option key={ing.id} value={ing.id}>
+                                                {ing.nombre}
+                                                {ing.es_alergeno ? " (Alérgeno)" : ""}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <button
+                                        type="submit"
+                                        className="btn btn-secondary btn-sm"
+                                        disabled={!ingSeleccionadoId || guardandoIng}
+                                    >
+                                        <Plus size={14} />
+                                        <span>Vincular</span>
+                                    </button>
+                                </form>
+                            )}
+
+                            {/* Crear y asignar ingrediente nuevo */}
+                            <form
+                                className="inline-form"
+                                onSubmit={handleCrearYAsignarIngrediente}
+                            >
+                                <input
+                                    className="input"
+                                    type="text"
+                                    placeholder="Escribir nuevo ingrediente (ej. Leche evaporada)"
+                                    value={nuevoIngNombre}
+                                    onChange={(e) => setNuevoIngNombre(e.target.value)}
+                                />
+                                <label className="admin-check-inline">
+                                    <input
+                                        type="checkbox"
+                                        checked={nuevoIngAlergeno}
+                                        onChange={(e) =>
+                                            setNuevoIngAlergeno(e.target.checked)
+                                        }
+                                    />
+                                    <span>Alérgeno</span>
+                                </label>
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary btn-sm"
+                                    disabled={!nuevoIngNombre.trim() || guardandoIng}
+                                >
+                                    <Plus size={14} />
+                                    <span>Agregar</span>
+                                </button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             )}

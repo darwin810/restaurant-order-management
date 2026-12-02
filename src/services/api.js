@@ -45,6 +45,15 @@ export async function actualizarDisponibilidadProducto(id, disponible) {
     return parseResponse(res);
 }
 
+export async function actualizarProducto(id, payload) {
+    const res = await fetch(`${API_BASE}/menu/productos/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
 export async function subirImagenProducto(productoId, archivo) {
     const formData = new FormData();
     formData.append("imagen", archivo);
@@ -69,11 +78,86 @@ export async function crearCategoria(nombre) {
     return parseResponse(res);
 }
 
+export async function actualizarCategoria(id, nombre) {
+    const res = await fetch(`${API_BASE}/menu/categorias/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre }),
+    });
+    return parseResponse(res);
+}
+
 export async function actualizarEstadoCategoria(id, activo) {
     const res = await fetch(`${API_BASE}/menu/categorias/${id}/estado`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ activo }),
+    });
+    return parseResponse(res);
+}
+
+// Ingredientes y alérgenos
+export async function obtenerIngredientes() {
+    const res = await fetch(`${API_BASE}/menu/ingredientes`);
+    return parseResponse(res);
+}
+
+export async function crearIngrediente(payload) {
+    const res = await fetch(`${API_BASE}/menu/ingredientes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
+export async function actualizarIngrediente(id, payload) {
+    const res = await fetch(`${API_BASE}/menu/ingredientes/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
+export async function eliminarIngrediente(id) {
+    const res = await fetch(`${API_BASE}/menu/ingredientes/${id}`, {
+        method: "DELETE",
+    });
+    return parseResponse(res);
+}
+
+export async function asignarIngredienteProducto(productoId, ingredienteId) {
+    const res = await fetch(`${API_BASE}/menu/productos/${productoId}/ingredientes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ingrediente_id: ingredienteId }),
+    });
+    return parseResponse(res);
+}
+
+export async function asignarIngredientesLote(productoId, ingredientes) {
+    const res = await fetch(`${API_BASE}/menu/productos/${productoId}/ingredientes/lote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ingredientes }),
+    });
+    return parseResponse(res);
+}
+
+export async function quitarIngredienteProducto(productoId, ingredienteId) {
+    const res = await fetch(
+        `${API_BASE}/menu/productos/${productoId}/ingredientes/${ingredienteId}`,
+        { method: "DELETE" }
+    );
+    return parseResponse(res);
+}
+
+export async function sugerirIngredientesIA(nombre, descripcion = "") {
+    const res = await fetch(`${API_BASE}/ia/sugerir-ingredientes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre, descripcion }),
     });
     return parseResponse(res);
 }

@@ -4085,3 +4085,224 @@ textarea {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Admin: ingredientes, edición de platos y modal IA */
+.admin-check-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--dark);
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    padding: 0.5rem 0.75rem;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.admin-check-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--dark);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.admin-dish-desc {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.photo-actions-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+}
+
+.ing-chips-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.32rem;
+    min-height: 24px;
+}
+
+.ing-empty-note {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.ing-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    background: var(--surface-muted);
+    color: var(--dark);
+    border: 1px solid var(--border);
+    cursor: default;
+}
+
+.ing-chip-alergeno {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: #fecaca;
+}
+
+.ing-chip-remove {
+    border: none;
+    background: transparent;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    margin-left: 0.1rem;
+    opacity: 0.7;
+}
+
+.ing-chip-remove:hover {
+    opacity: 1;
+}
+
+.admin-modal {
+    width: 100%;
+    max-width: 460px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+    display: flex;
+    flex-direction: column;
+}
+
+.admin-modal-lg {
+    max-width: 580px;
+}
+
+.admin-modal-header {
+    padding: 1rem 1.2rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.admin-modal-header h3 {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--dark);
+}
+
+.admin-modal-body {
+    padding: 1.1rem 1.2rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.admin-field-label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.32rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--dark);
+}
+
+.admin-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding-top: 0.4rem;
+}
+
+.ia-ing-box {
+    background: linear-gradient(135deg, #fffaf5 0%, #fff7ed 100%);
+    border: 1px solid #fed7aa;
+    border-radius: 14px;
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.ia-ing-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.ia-ing-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    border-top: 1px dashed #fdba74;
+    padding-top: 0.65rem;
+}
+
+.ia-ing-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.ia-ing-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.32rem 0.55rem;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.ia-ing-row .ing-chip {
+    cursor: pointer;
+}
+
+.ia-ing-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--dark);
+    cursor: pointer;
+}
+
+/* Alerta de plato descartado por alergia dentro del Chat IA */
+.ia-allergy-pill {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+    font-size: 0.77rem;
+    font-weight: 700;
+    line-height: 1.35;
+    padding: 0.42rem 0.72rem;
+    border-radius: 12px;
+}
+
+.ia-allergy-pill svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
