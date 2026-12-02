@@ -288,6 +288,104 @@ function normalizar(texto: string): string {
         .trim();
 }
 
+function normalizarFonetico(texto: string): string {
+    return normalizar(texto)
+        .replace(/qu/g, "k")
+        .replace(/c(?=[aou\s]|$)/g, "k")
+        .replace(/k/g, "c")
+        .replace(/z/g, "s")
+        .replace(/v/g, "b")
+        .replace(/ll/g, "y")
+        .replace(/h/g, "");
+}
+
+function distanciaLevenshtein(a: string, b: string): number {
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    const curr = new Array<number>(b.length + 1);
+    for (let i = 1; i <= a.length; i++) {
+        curr[0] = i;
+        for (let j = 1; j <= b.length; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+        }
+        for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+    }
+    return prev[b.length];
+}
+
+function tokenCoincideDifuso(token: string, palabrasTexto: string[], textoFonetico: string): boolean {
+    if (!token) return false;
+    const tokFon = normalizarFonetico(token);
+    if (textoFonetico.includes(tokFon)) return true;
+
+    const maxDist = tokFon.length >= 6 ? 2 : tokFon.length >= 4 ? 1 : 0;
+    if (maxDist === 0) return false;
+
+    for (const pal of palabrasTexto) {
+        if (Math.abs(pal.length - tokFon.length) > maxDist) continue;
+        if (distanciaLevenshtein(tokFon, pal) <= maxDist) return true;
+    }
+    return false;
+}
+
+function seleccionarPlatosMostrar(
+    preguntaUsuario: string,
+    respuestaIa: string,
+    menuDatos: any[],
+    idsDescartados: Set<number>
+): any[] {
+    const menuSeguro = menuDatos.filter((p) => !idsDescartados.has(Number(p.id)));
+    if (menuSeguro.length === 0) return [];
+
+    // 1. Buscar platos mencionados en la respuesta de la IA (con tolerancia ortográfica/fonética: inka/inca, kola/cola, chica/chicha)
+    const mencionados = encontrarPlatosEnTexto(respuestaIa, menuSeguro);
+    if (mencionados.length > 0) {
+        return mencionados.slice(0, 6);
+    }
+
+    // 2. Buscar platos mencionados en la pregunta del usuario
+    const mencionadosPreg = encontrarPlatosEnTexto(preguntaUsuario, menuSeguro);
+    if (mencionadosPreg.length > 0) {
+        return mencionadosPreg.slice(0, 6);
+    }
+
+    // 3. Buscar por categoría (ej. "que bebuda tines" -> categoría Bebidas, "postres", "platos de fondo")
+    const pregFon = normalizarFonetico(preguntaUsuario);
+    const pregPalabras = pregFon.split(" ").filter((w) => w.length >= 3);
+
+    const sinonimosBebida = ["bebida", "bebidas", "tomar", "gaseosa", "refresco", "jugo", "agua", "trago"];
+    const pideBebida = sinonimosBebida.some((s) => tokenCoincideDifuso(s, pregPalabras, pregFon));
+    if (pideBebida) {
+        const bebidas = menuSeguro.filter((p) => {
+            const cat = normalizarFonetico(p.categoria || "");
+            const nom = normalizarFonetico(p.nombre || "");
+            return (
+                cat.includes("bebida") ||
+                cat.includes("refresco") ||
+                cat.includes("gaseosa") ||
+                /\b(cola|cica|chicha|limonada|maracuya|agua|jugo|gaseosa|inca|inka)\b/.test(nom)
+            );
+        });
+        if (bebidas.length > 0) return bebidas.slice(0, 6);
+    }
+
+    // Coincidencia genérica con el nombre de cualquier categoría del menú
+    const porCategoria = menuSeguro.filter((p) => {
+        const catTokens = normalizarFonetico(p.categoria || "")
+            .split(" ")
+            .filter((t) => t.length >= 4 && !STOPWORDS.has(t));
+        return catTokens.some((t) => tokenCoincideDifuso(t, pregPalabras, pregFon));
+    });
+    if (porCategoria.length > 0) {
+        return porCategoria.slice(0, 6);
+    }
+
+    return [];
+}
+
 function obtenerIngredientesReferenciales(nombrePlato: string, descripcion = ""): IngredienteSugerido[] {
     const combinado = normalizar(`${nombrePlato} ${descripcion}`);
     for (const receta of RECETAS_BASE) {
@@ -409,12 +507,16 @@ function encontrarPlatosEnTexto(texto: string, menuDatos: any[]): any[] {
     const norm = normalizar(texto);
     if (!norm) return [];
 
+    const textoFon = normalizarFonetico(texto);
+    const palabrasTexto = textoFon.split(" ").filter((w) => w.length >= 2);
+
     const encontrados: any[] = [];
     for (const plato of menuDatos) {
         const nombreNorm = normalizar(plato.nombre || "");
+        const nombreFon = normalizarFonetico(plato.nombre || "");
         if (!nombreNorm) continue;
 
-        if (norm.includes(nombreNorm)) {
+        if (norm.includes(nombreNorm) || (nombreFon && textoFon.includes(nombreFon))) {
             encontrados.push(plato);
             continue;
         }
@@ -424,7 +526,9 @@ function encontrarPlatosEnTexto(texto: string, menuDatos: any[]): any[] {
             .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
         if (tokens.length === 0) continue;
 
-        const hits = tokens.filter((t) => norm.includes(t)).length;
+        const hits = tokens.filter((t) =>
+            tokenCoincideDifuso(t, palabrasTexto, textoFon)
+        ).length;
         const minimo = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.5);
         if (hits >= minimo) {
             encontrados.push(plato);
@@ -705,8 +809,8 @@ async function responderDirectoOpenRouter(
         "Eres el mesero virtual inteligente y experto en gastronomía peruana de El Sazón (restaurante gourmet). Hablas de forma cálida, clara y directa (máximo 4 o 5 líneas).",
         "",
         "Reglas estrictas:",
-        "- Responde en español, como un mesero amable y conocedor de cocina.",
-        "- Usa SOLO los platos disponibles del menú JSON (nunca inventes platos ni precios). Si piden algo que no existe en el menú, dilo amablemente y ofrece lo disponible.",
+        "- Responde en español, en texto limpio sin usar asteriscos markdown (**) ni emojis, como un mesero amable y conocedor de cocina.",
+        "- Usa SOLO los platos disponibles del menú JSON (nunca inventes platos ni precios) y menciona sus nombres tal como aparecen en el menú. Si piden algo que no existe en el menú, dilo amablemente y ofrece lo disponible.",
         "- INGREDIENTES Y ALERGIAS (MUY IMPORTANTE):",
         "  1. Revisa primero el campo 'ingredientes' registrados en el menú JSON.",
         "  2. Si un plato NO tiene ingredientes registrados ('ingredientes': []), USA el campo 'ingredientes_receta_tipica' Y tu conocimiento culinario real de la receta tradicional (por ejemplo, el Ají de gallina tradicionalmente lleva leche evaporada, queso parmesano, pan/galleta con gluten, nueces/pecanas y huevo; la Papa a la huancaína lleva queso, leche y galleta; el Lomo saltado lleva sillao/soya).",
@@ -997,12 +1101,27 @@ router.post("/chat", async (req: Request, res: Response) => {
             { role: "assistant" as const, content: respuestaFinal },
         ].slice(-20);
 
+        const platosMostrar = seleccionarPlatosMostrar(
+            mensaje,
+            respuestaFinal,
+            menuDatos,
+            idsDescartados
+        ).map((p: any) => ({
+            id: p.id,
+            nombre: p.nombre,
+            descripcion: p.descripcion,
+            precio: p.precio,
+            imagen_url: p.imagen_url,
+            categoria: p.categoria,
+        }));
+
         return res.status(200).json({
             respuesta: respuestaFinal,
             historial: nuevoHistorial,
             acciones,
             alergenos_detectados: alergenosDetectados.map((a) => a.etiqueta),
             platos_descartados: analisisAlergia.descartados,
+            platos_mostrar: platosMostrar,
         });
     } catch (error: any) {
         console.error("Error al procesar chat IA:", error?.message || error);
