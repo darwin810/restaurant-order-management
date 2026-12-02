@@ -153,6 +153,16 @@ export async function crearPedido(
             detallesInsertados.push(detalleRes.rows[0]);
         }
 
+        // Marcar la mesa automáticamente como 'ocupada' al recibir un pedido
+        await client.query(
+            `
+            UPDATE mesas
+            SET estado = 'ocupada'
+            WHERE id = $1 AND estado <> 'ocupada'
+            `,
+            [mesaId]
+        );
+
         await client.query("COMMIT");
         return { ...pedido, items: detallesInsertados };
     } catch (error) {

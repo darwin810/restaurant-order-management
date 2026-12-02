@@ -622,6 +622,24 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
                             </div>
                         ) : (
                             <>
+                                {mesaSeleccionada.estado === "ocupada" && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-deliver btn-full"
+                                        disabled={ocupadoId === `mesa-${mesaSeleccionada.id}`}
+                                        onClick={() =>
+                                            cambiarEstadoMesa(mesaSeleccionada, "libre")
+                                        }
+                                    >
+                                        <CheckCircle2 size={18} />
+                                        <span>
+                                            {ocupadoId === `mesa-${mesaSeleccionada.id}`
+                                                ? "Liberando mesa..."
+                                                : `Liberar ${mesaSeleccionada.numero_mesa} (Cliente se retiró)`}
+                                        </span>
+                                    </button>
+                                )}
+
                                 <div className="sheet-label">Estado de la mesa</div>
                                 <div className="sheet-state-grid">
                                     {ESTADOS_MESA.map(({ value, label, desc, Icon }) => {

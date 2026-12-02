@@ -520,6 +520,7 @@ export default function VistaCliente({ codigoQrInicial }) {
             const creado = await crearPedido(payload);
             setCarrito([]);
             setNotasPedido("");
+            setMesa((prev) => (prev ? { ...prev, estado: "ocupada" } : prev));
             setSeccionActiva("pedidos");
 
             if (metodoPago === "efectivo") {
