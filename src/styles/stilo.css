@@ -3419,7 +3419,14 @@ textarea {
     }
 
     .cliente-with-bottom-nav {
-        padding-bottom: 5.2rem;
+        padding-bottom: 5.5rem;
+    }
+
+    .ia-bubble-fab {
+        bottom: calc(4.85rem + env(safe-area-inset-bottom, 0px));
+        right: 1rem;
+        width: 54px;
+        height: 54px;
     }
 
     .ia-fab-raised {
@@ -3763,8 +3770,98 @@ textarea {
     border-top: 1px solid var(--border);
     box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
     padding: 0.45rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 0.2rem;
+}
+
+/* Burbuja flotante de Ayuda IA */
+.ia-bubble-fab {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.35rem;
+    z-index: 60;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    background: linear-gradient(135deg, #a42626 0%, #e07b1c 100%);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 12px 28px rgba(164, 38, 38, 0.38);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ia-bubble-fab:hover {
+    transform: translateY(-2px) scale(1.04);
+    box-shadow: 0 16px 34px rgba(164, 38, 38, 0.46);
+}
+
+.ia-bubble-fab:active {
+    transform: scale(0.95);
+}
+
+.ia-bubble-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #22c55e;
+    border: 2px solid #fff;
+}
+
+/* Confirmación de acción + Barra de pago dentro del Chat IA */
+.ia-action-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: #dcfce7;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.32rem 0.72rem;
+    border-radius: 999px;
+}
+
+.ia-checkout-bar {
+    background: #fffaf5;
+    border-top: 1.5px solid #fde2b8;
+    padding: 0.7rem 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.ia-checkout-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.86rem;
+}
+
+.ia-checkout-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-weight: 700;
+    color: var(--dark);
+}
+
+.ia-checkout-total {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--brand-red);
+}
+
+.ia-checkout-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.45rem;
 }
 
 .bottom-nav-item {

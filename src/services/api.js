@@ -139,11 +139,11 @@ export async function actualizarEstadoPedido(id, estado) {
 }
 
 // Asistente IA del restaurante
-export async function enviarMensajeIA(mensaje, historial = []) {
+export async function enviarMensajeIA(mensaje, historial = [], carrito = []) {
     const res = await fetch(`${API_BASE}/ia/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mensaje, historial }),
+        body: JSON.stringify({ mensaje, historial, carrito }),
     });
     return parseResponse(res);
 }

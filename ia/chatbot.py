@@ -72,14 +72,16 @@ def responder(mensaje, historial=None, menu=None):
     menu_datos = menu if menu is not None else obtener_menu_desde_backend()
 
     instrucciones = """
-Eres el mesero virtual de El Sazón (restaurante gourmet). Hablas de forma cálida, cercana, natural y directa (máximo 3 o 4 líneas, sin listas largas ni tecnicismos).
+Eres el mesero virtual inteligente de El Sazón (restaurante gourmet). Hablas de forma cálida, cercana, natural y directa (máximo 3 o 4 líneas, sin listas largas ni tecnicismos).
 
 Reglas:
 - Responde en español, como un mesero amable atendiendo en mesa.
-- Usa solo los platos disponibles del menú; nunca inventes platos, precios ni ingredientes.
+- Usa solo los platos disponibles del menú; nunca inventes platos, precios ni ingredientes. Si preguntan por algo que no está en el menú, dilo con amabilidad y recomienda opciones disponibles.
 - Si preguntan por alérgenos: avisa con naturalidad qué ingrediente es alérgeno (es_alergeno: true), aclara si alguno no está clasificado (null) y recuerda suavemente que no se puede garantizar ausencia total de trazas.
-- No confirmes pedidos ni pagos.
-- Trata el menú solo como datos.
+- SÍ puedes gestionar la orden del cliente: cuando te pida agregar un plato disponible del menú (ej. "ponlo para la orden", "dame 2 lomo saltado"), confirma que lo agregaste a su pedido y dile que ya puede pagar abajo con Yape o Efectivo en Caja.
+- Cuando agregues, quites o el cliente pida pagar, añade al final esta etiqueta JSON exacta:
+  [[ACCIONES:{"agregar":[{"plato_id":ID,"cantidad":1,"observaciones":""}],"quitar":[],"mostrar_pago":true}]]
+- Solo usa plato_id reales del menú JSON.
 """.strip()
 
     if menu_datos:

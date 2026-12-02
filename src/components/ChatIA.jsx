@@ -1,31 +1,27 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Bot, Check, Plus, Send, X } from "lucide-react";
+import {
+    Banknote,
+    Bot,
+    Check,
+    CheckCircle2,
+    Plus,
+    Send,
+    ShoppingBag,
+    Smartphone,
+    X,
+} from "lucide-react";
 import { enviarMensajeIA } from "../services/api";
 import CategoryIcon from "./CategoryIcon";
 
 const SUGERENCIAS_RAPIDAS = [
     "¿Qué platos tienen hoy?",
+    "Ponme 1 Lomo Saltado para la orden",
     "Tengo S/ 25, ¿qué me recomiendas?",
-    "¿Algún plato tiene alérgenos?",
 ];
 
 const STOPWORDS = new Set([
-    "de",
-    "la",
-    "el",
-    "los",
-    "las",
-    "con",
-    "sin",
-    "del",
-    "al",
-    "un",
-    "una",
-    "para",
-    "por",
-    "en",
-    "y",
-    "o",
+    "de", "la", "el", "los", "las", "con", "sin", "del", "al", "un", "una",
+    "para", "por", "en", "y", "o",
 ]);
 
 function normalizar(texto) {
@@ -48,7 +44,6 @@ function seleccionarPlatosParaRespuesta(preguntaUsuario, respuestaIa, menu) {
     const respNorm = normalizar(respuestaIa);
     const pregNorm = normalizar(preguntaUsuario);
 
-    // 1. Detectar platos mencionados explícitamente en la respuesta de la IA
     const mencionados = menu.filter((plato) => {
         const nombreNorm = normalizar(plato.nombre);
         if (!nombreNorm) return false;
@@ -68,14 +63,15 @@ function seleccionarPlatosParaRespuesta(preguntaUsuario, respuestaIa, menu) {
         return mencionados.slice(0, 4);
     }
 
-    // 2. Si el usuario preguntó por el menú, carta o recomendaciones generales
     const pideMenu =
-        /\b(menu|carta|plato|platos|tienen|ofrecen|recomiend|comer|pedir|hoy|precio|disponible|ver|foto|imagen)\b/.test(
+        /\b(menu|carta|plato|platos|tienen|ofrecen|recomiend|comer|pedir|hoy|precio|disponible|ver|foto|imagen|bebida|inca|kola|gaseosa)\b/.test(
             pregNorm
         );
 
     if (pideMenu) {
-        const matchPresupuesto = pregNorm.match(/(?:s\/?\s*|soles?\s*|tengo\s*)(\d+(?:\.\d+)?)/);
+        const matchPresupuesto = pregNorm.match(
+            /(?:s\/?\s*|soles?\s*|tengo\s*)(\d+(?:\.\d+)?)/
+        );
         if (matchPresupuesto) {
             const limite = Number(matchPresupuesto[1]);
             const dentroPresupuesto = menu.filter((p) => Number(p.precio) <= limite);
@@ -95,7 +91,7 @@ function MiniDishCard({ plato, onAgregar }) {
 
     const handleAgregar = () => {
         if (!onAgregar) return;
-        onAgregar(plato);
+        onAgregar(plato, 1, "");
         setAgregado(true);
         window.setTimeout(() => setAgregado(false), 1200);
     };
@@ -144,7 +140,12 @@ export default function ChatIA({
     mesaNombre,
     clienteNombre,
     menu = [],
+    carrito = [],
+    totalCarrito = 0,
+    enviandoPago = false,
     onAgregarPlato,
+    onQuitarPlato,
+    onPagarDesdeIA,
 }) {
     const saludo = clienteNombre
         ? `¡Hola ${clienteNombre}${mesaNombre ? `, bienvenido a El Sazón (${mesaNombre})` : ", bienvenido a El Sazón"}!`
@@ -153,8 +154,9 @@ export default function ChatIA({
     const [mensajes, setMensajes] = useState([
         {
             role: "assistant",
-            content: `${saludo} Soy el asistente del restaurante. Pregúntame por platos, precios, recomendaciones o ingredientes/alérgenos.`,
+            content: `${saludo} Pregúntame por nuestra carta o dime qué deseas pedir (ej. "ponlo para la orden") y yo gestiono todo tu pedido hasta el pago.`,
             platos: [],
+            resumenAccion: "",
         },
     ]);
 
@@ -164,8 +166,9 @@ export default function ChatIA({
                 return [
                     {
                         role: "assistant",
-                        content: `${saludo} Soy el asistente del restaurante. Pregúntame por platos, precios, recomendaciones o ingredientes/alérgenos.`,
+                        content: `${saludo} Pregúntame por nuestra carta o dime qué deseas pedir (ej. "ponlo para la orden") y yo gestiono todo tu pedido hasta el pago.`,
                         platos: [],
+                        resumenAccion: "",
                     },
                 ];
             }
@@ -183,9 +186,11 @@ export default function ChatIA({
         if (abierto) {
             finChatRef.current?.scrollIntoView({ behavior: "smooth" });
         }
-    }, [mensajes, enviando, abierto]);
+    }, [mensajes, enviando, abierto, carrito.length]);
 
     if (!abierto) return null;
+
+    const totalItems = carrito.reduce((acc, item) => acc + item.cantidad, 0);
 
     const enviar = async (contenido) => {
         const limpio = contenido.trim();
@@ -193,22 +198,59 @@ export default function ChatIA({
 
         setError("");
         setTexto("");
-        setMensajes((prev) => [...prev, { role: "user", content: limpio, platos: [] }]);
+        setMensajes((prev) => [
+            ...prev,
+            { role: "user", content: limpio, platos: [], resumenAccion: "" },
+        ]);
         setEnviando(true);
 
         try {
-            const data = await enviarMensajeIA(limpio, historialBackend);
+            const carritoResumen = carrito.map((c) => ({
+                plato_id: c.plato_id,
+                nombre: c.nombre,
+                cantidad: c.cantidad,
+                precio_unitario: c.precio_unitario,
+            }));
+            const data = await enviarMensajeIA(limpio, historialBackend, carritoResumen);
+
+            const acciones = data?.acciones || { agregar: [], quitar: [], mostrar_pago: false };
+            const agregadosTexto = [];
+
+            if (Array.isArray(acciones.agregar) && onAgregarPlato) {
+                for (const itemAccion of acciones.agregar) {
+                    const platoReal = menu.find(
+                        (p) => Number(p.id) === Number(itemAccion.plato_id)
+                    );
+                    if (platoReal) {
+                        const cant = Math.max(1, Number(itemAccion.cantidad) || 1);
+                        onAgregarPlato(platoReal, cant, itemAccion.observaciones || "");
+                        agregadosTexto.push(`${cant}x ${platoReal.nombre}`);
+                    }
+                }
+            }
+
+            if (Array.isArray(acciones.quitar) && onQuitarPlato) {
+                for (const pid of acciones.quitar) {
+                    onQuitarPlato(Number(pid));
+                }
+            }
+
             const platosSugeridos = seleccionarPlatosParaRespuesta(
                 limpio,
                 data.respuesta,
                 menu
             );
+
             setMensajes((prev) => [
                 ...prev,
                 {
                     role: "assistant",
                     content: data.respuesta,
                     platos: platosSugeridos,
+                    resumenAccion:
+                        agregadosTexto.length > 0
+                            ? `Agregado a tu orden: ${agregadosTexto.join(", ")}`
+                            : "",
                 },
             ]);
             if (Array.isArray(data.historial)) {
@@ -233,7 +275,7 @@ export default function ChatIA({
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
-                aria-label="Asistente del restaurante IA"
+                aria-label="Ayuda IA de El Sazón"
             >
                 <div className="ia-header">
                     <div className="ia-header-left">
@@ -241,9 +283,9 @@ export default function ChatIA({
                             <Bot size={20} strokeWidth={2} />
                         </div>
                         <div>
-                            <h3 className="ia-title">Asistente de El Sazón</h3>
+                            <h3 className="ia-title">Ayuda IA · El Sazón</h3>
                             <p className="ia-subtitle">
-                                Mesero virtual IA · Menú e ingredientes en vivo
+                                Consulta platos, arma tu pedido y paga aquí mismo
                             </p>
                         </div>
                     </div>
@@ -273,6 +315,13 @@ export default function ChatIA({
                             >
                                 {m.content}
                             </div>
+
+                            {m.resumenAccion && (
+                                <div className="ia-action-pill">
+                                    <CheckCircle2 size={14} />
+                                    <span>{m.resumenAccion}</span>
+                                </div>
+                            )}
 
                             {m.role === "assistant" &&
                                 Array.isArray(m.platos) &&
@@ -305,6 +354,44 @@ export default function ChatIA({
                     <div ref={finChatRef} />
                 </div>
 
+                {/* Resumen de orden + botones directos de pago gestionados por la IA */}
+                {totalItems > 0 && onPagarDesdeIA && (
+                    <div className="ia-checkout-bar">
+                        <div className="ia-checkout-summary">
+                            <span className="ia-checkout-title">
+                                <ShoppingBag size={14} />
+                                <span>
+                                    Tu orden ({totalItems}{" "}
+                                    {totalItems === 1 ? "plato" : "platos"})
+                                </span>
+                            </span>
+                            <strong className="ia-checkout-total">
+                                {formatearPrecio(totalCarrito)}
+                            </strong>
+                        </div>
+                        <div className="ia-checkout-actions">
+                            <button
+                                type="button"
+                                className="btn btn-yape btn-sm"
+                                disabled={enviandoPago}
+                                onClick={() => onPagarDesdeIA("yape")}
+                            >
+                                <Smartphone size={14} />
+                                <span>Pagar con Yape</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-amber btn-sm"
+                                disabled={enviandoPago}
+                                onClick={() => onPagarDesdeIA("efectivo")}
+                            >
+                                <Banknote size={14} />
+                                <span>Efectivo en Caja</span>
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 {mensajes.length <= 2 && (
                     <div className="ia-suggestions">
                         {SUGERENCIAS_RAPIDAS.map((sug) => (
@@ -326,7 +413,7 @@ export default function ChatIA({
                         className="input ia-input"
                         type="text"
                         maxLength={1000}
-                        placeholder="Ej. ¿Qué tienes en el menú hoy?"
+                        placeholder='Ej. "¿Tienen Inca Kola?" o "Ponlo para la orden"'
                         value={texto}
                         disabled={enviando}
                         onChange={(e) => setTexto(e.target.value)}

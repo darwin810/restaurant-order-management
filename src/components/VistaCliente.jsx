@@ -17,7 +17,6 @@ import {
     Search,
     ShoppingBag,
     Smartphone,
-    Sparkles,
     Trash2,
     User,
     Users,
@@ -375,16 +374,20 @@ export default function VistaCliente({ codigoQrInicial }) {
         return () => window.clearInterval(timer);
     }, [mesa?.id, sesionId, seccionActiva, cargarPedidosMesa]);
 
-    const agregarAlCarrito = useCallback((plato) => {
+    const agregarAlCarrito = useCallback((plato, cantidadAgregar = 1, notaInicial = "") => {
         const platoId = Number(plato.id);
+        const cant = Math.max(1, Number(cantidadAgregar) || 1);
+        const notaLimpia = typeof notaInicial === "string" ? notaInicial.trim() : "";
+
         setCarrito((prev) => {
             const idx = prev.findIndex((item) => Number(item.plato_id) === platoId);
             if (idx >= 0) {
                 const copia = [...prev];
                 copia[idx] = {
                     ...copia[idx],
-                    cantidad: copia[idx].cantidad + 1,
+                    cantidad: copia[idx].cantidad + cant,
                     imagen_url: plato.imagen_url ?? copia[idx].imagen_url ?? null,
+                    observaciones: notaLimpia || copia[idx].observaciones || "",
                 };
                 return copia;
             }
@@ -397,8 +400,8 @@ export default function VistaCliente({ codigoQrInicial }) {
                     categoria: plato.categoria || "",
                     imagen_url: plato.imagen_url || null,
                     precio_unitario: Number(plato.precio),
-                    cantidad: 1,
-                    observaciones: "",
+                    cantidad: cant,
+                    observaciones: notaLimpia,
                 },
             ];
         });
@@ -407,6 +410,10 @@ export default function VistaCliente({ codigoQrInicial }) {
             setRecienteAgregadoId((curr) => (curr === platoId ? null : curr));
         }, 700);
         setFeedback(null);
+    }, []);
+
+    const quitarPlatoPorId = useCallback((platoId) => {
+        setCarrito((prev) => prev.filter((item) => Number(item.plato_id) !== Number(platoId)));
     }, []);
 
     const cambiarCantidad = (key, delta) => {
@@ -913,14 +920,6 @@ export default function VistaCliente({ codigoQrInicial }) {
                             </span>
                         )}
                     </button>
-                    <button
-                        type="button"
-                        className="btn btn-dark btn-sm ia-header-btn"
-                        onClick={() => setChatIaAbierto(true)}
-                    >
-                        <Sparkles size={15} />
-                        <span>Asistente IA</span>
-                    </button>
                 </div>
             </div>
 
@@ -1353,7 +1352,7 @@ export default function VistaCliente({ codigoQrInicial }) {
                 </section>
             )}
 
-            {/* Barra de navegación inferior fija para teléfono (tipo App nativa) */}
+            {/* Barra de navegación inferior fija para teléfono (3 secciones limpias) */}
             <nav className="cliente-bottom-nav" aria-label="Navegación principal móvil">
                 <button
                     type="button"
@@ -1395,16 +1394,19 @@ export default function VistaCliente({ codigoQrInicial }) {
                     </span>
                     <span>Mis Pedidos</span>
                 </button>
-
-                <button
-                    type="button"
-                    className={`bottom-nav-item ${chatIaAbierto ? "active" : ""}`}
-                    onClick={() => setChatIaAbierto(true)}
-                >
-                    <Bot size={20} />
-                    <span>Mesero IA</span>
-                </button>
             </nav>
+
+            {/* Burbuja flotante de Ayuda IA */}
+            <button
+                type="button"
+                className="ia-bubble-fab"
+                onClick={() => setChatIaAbierto(true)}
+                aria-label="Abrir ayuda con IA"
+                title="Ayuda IA · Haz tu pedido por chat"
+            >
+                <Bot size={24} strokeWidth={2.1} aria-hidden="true" />
+                <span className="ia-bubble-dot" />
+            </button>
 
             <ChatIA
                 abierto={chatIaAbierto}
@@ -1412,7 +1414,15 @@ export default function VistaCliente({ codigoQrInicial }) {
                 mesaNombre={mesa?.numero_mesa}
                 clienteNombre={clienteNombre}
                 menu={menu}
+                carrito={carrito}
+                totalCarrito={totalCarrito}
+                enviandoPago={enviando}
                 onAgregarPlato={mesa ? agregarAlCarrito : null}
+                onQuitarPlato={quitarPlatoPorId}
+                onPagarDesdeIA={(metodo) => {
+                    setChatIaAbierto(false);
+                    enviarPedido(metodo);
+                }}
             />
 
             {/* Modal obligatorio de Nombre y DNI al escanear el QR */}
