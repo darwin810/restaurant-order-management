@@ -128,6 +128,7 @@ export default function BoletaModal({
     mapaPlatos,
     numeroMesaFallback,
     autoPrint = false,
+    permitirImprimir = true,
     onCerrar,
 }) {
     const [anchoPapel, setAnchoPapel] = useState("80mm");
@@ -555,7 +556,7 @@ export default function BoletaModal({
     );
 
     useEffect(() => {
-        if (!pedido || !autoPrint || !qrDataUrl) return;
+        if (!pedido || !autoPrint || !permitirImprimir || !qrDataUrl) return;
         if (yaImprimioRef.current === pedido.id) return;
         yaImprimioRef.current = pedido.id;
 
@@ -563,7 +564,7 @@ export default function BoletaModal({
             imprimirEnTicketTermico(anchoPapel, qrDataUrl);
         }, 250);
         return () => window.clearTimeout(timer);
-    }, [pedido, autoPrint, anchoPapel, qrDataUrl, imprimirEnTicketTermico]);
+    }, [pedido, autoPrint, permitirImprimir, anchoPapel, qrDataUrl, imprimirEnTicketTermico]);
 
     if (!pedido) return null;
 
@@ -611,26 +612,28 @@ export default function BoletaModal({
                     </button>
                 </div>
 
-                {/* Selector rápido de rollo térmico 80mm / 58mm */}
-                <div className="boleta-paper-bar">
-                    <span className="boleta-paper-label">Ancho de impresora térmica:</span>
-                    <div className="boleta-paper-pills">
-                        <button
-                            type="button"
-                            className={`pill ${anchoPapel === "80mm" ? "active" : ""}`}
-                            onClick={() => setAnchoPapel("80mm")}
-                        >
-                            80 mm
-                        </button>
-                        <button
-                            type="button"
-                            className={`pill ${anchoPapel === "58mm" ? "active" : ""}`}
-                            onClick={() => setAnchoPapel("58mm")}
-                        >
-                            58 mm
-                        </button>
+                {/* Selector rápido de rollo térmico 80mm / 58mm (solo en Caja) */}
+                {permitirImprimir && (
+                    <div className="boleta-paper-bar">
+                        <span className="boleta-paper-label">Ancho de impresora térmica:</span>
+                        <div className="boleta-paper-pills">
+                            <button
+                                type="button"
+                                className={`pill ${anchoPapel === "80mm" ? "active" : ""}`}
+                                onClick={() => setAnchoPapel("80mm")}
+                            >
+                                80 mm
+                            </button>
+                            <button
+                                type="button"
+                                className={`pill ${anchoPapel === "58mm" ? "active" : ""}`}
+                                onClick={() => setAnchoPapel("58mm")}
+                            >
+                                58 mm
+                            </button>
+                        </div>
                     </div>
-                </div>
+                )}
 
                 {/* Vista previa fiel al ticket térmico en 1 sola pieza continua */}
                 <div className="boleta-body boleta-ticket-preview-wrap">
@@ -790,14 +793,24 @@ export default function BoletaModal({
                 </div>
 
                 <div className="boleta-footer">
-                    <button
-                        type="button"
-                        className="btn btn-dark btn-full"
-                        onClick={() => imprimirEnTicketTermico(anchoPapel)}
-                    >
-                        <Printer size={16} />
-                        <span>Imprimir Ticket ({anchoPapel})</span>
-                    </button>
+                    {permitirImprimir ? (
+                        <button
+                            type="button"
+                            className="btn btn-dark btn-full"
+                            onClick={() => imprimirEnTicketTermico(anchoPapel)}
+                        >
+                            <Printer size={16} />
+                            <span>Imprimir Ticket ({anchoPapel})</span>
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            className="btn btn-secondary btn-full"
+                            onClick={onCerrar}
+                        >
+                            <span>Cerrar boleta digital</span>
+                        </button>
+                    )}
                 </div>
             </div>
         </div>

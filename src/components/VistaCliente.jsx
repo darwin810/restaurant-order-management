@@ -1764,6 +1764,7 @@ export default function VistaCliente({ codigoQrInicial }) {
                 pedido={boletaPedido}
                 mapaPlatos={mapaPlatos}
                 numeroMesaFallback={mesa?.numero_mesa}
+                permitirImprimir={false}
                 onCerrar={() => setBoletaPedido(null)}
             />
         </div>
