@@ -158,14 +158,17 @@ export default function VistaCliente({ codigoQrInicial }) {
     const [clienteNombre, setClienteNombre] = useState(inicialesCliente.nombre);
     const [clienteDni, setClienteDni] = useState(inicialesCliente.dni);
     const [sesionId, setSesionId] = useState(inicialesCliente.sesion_id);
-    const [nombreDraft, setNombreDraft] = useState(inicialesCliente.nombre);
-    const [dniDraft, setDniDraft] = useState(inicialesCliente.dni);
+    const [nombreDraft, setNombreDraft] = useState("");
+    const [dniDraft, setDniDraft] = useState("");
     const [errorRegistro, setErrorRegistro] = useState("");
-    const [modalNombreAbierto, setModalNombreAbierto] = useState(
-        !inicialesCliente.nombre ||
-            !/^\d{8}$/.test(inicialesCliente.dni) ||
-            !inicialesCliente.sesion_id
-    );
+    // Siempre solicitar Nombre y DNI al entrar (aunque existan datos guardados en cookies/localStorage)
+    const [modalNombreAbierto, setModalNombreAbierto] = useState(true);
+    const [registroConfirmadoEnVisita, setRegistroConfirmadoEnVisita] = useState(false);
+
+    // Cupón de descuento de boleta anterior (ej. SAZON10-0009)
+    const [cuponInput, setCuponInput] = useState("");
+    const [cuponAplicado, setCuponAplicado] = useState("");
+    const [cuponFeedback, setCuponFeedback] = useState(null);
 
     const [boletaPedido, setBoletaPedido] = useState(null);
     const [yapePedido, setYapePedido] = useState(null);
@@ -443,6 +446,9 @@ export default function VistaCliente({ codigoQrInicial }) {
     const vaciarCarrito = () => {
         setCarrito([]);
         setNotasPedido("");
+        setCuponAplicado("");
+        setCuponInput("");
+        setCuponFeedback(null);
     };
 
     const totalItemsCarrito = useMemo(
@@ -450,14 +456,54 @@ export default function VistaCliente({ codigoQrInicial }) {
         [carrito]
     );
 
-    const totalCarrito = useMemo(
+    const subtotalCarrito = useMemo(
         () =>
-            carrito.reduce(
-                (acc, item) => acc + item.precio_unitario * item.cantidad,
-                0
-            ),
+            Math.round(
+                carrito.reduce(
+                    (acc, item) => acc + item.precio_unitario * item.cantidad,
+                    0
+                ) * 100
+            ) / 100,
         [carrito]
     );
+
+    const descuentoCarrito = useMemo(() => {
+        if (!cuponAplicado || subtotalCarrito <= 0) return 0;
+        return Math.round(subtotalCarrito * 0.1 * 100) / 100;
+    }, [cuponAplicado, subtotalCarrito]);
+
+    const totalCarrito = useMemo(
+        () => Math.max(0, Math.round((subtotalCarrito - descuentoCarrito) * 100) / 100),
+        [subtotalCarrito, descuentoCarrito]
+    );
+
+    const aplicarCupon = () => {
+        const codigo = cuponInput.trim().toUpperCase();
+        if (!codigo) {
+            setCuponFeedback({ type: "error", message: "Ingresa el código de tu boleta." });
+            return;
+        }
+        if (/^(?:SAZON10(?:-\d{1,6})?|ELSAZON10)$/.test(codigo)) {
+            setCuponAplicado(codigo);
+            setCuponInput(codigo);
+            setCuponFeedback({
+                type: "success",
+                message: `Cupón ${codigo} aplicado: 10% de descuento en tu pedido.`,
+            });
+        } else {
+            setCuponAplicado("");
+            setCuponFeedback({
+                type: "error",
+                message: "Código no válido. Usa el código de tu boleta (ej. SAZON10-0001).",
+            });
+        }
+    };
+
+    const quitarCupon = () => {
+        setCuponAplicado("");
+        setCuponInput("");
+        setCuponFeedback(null);
+    };
 
     const guardarDatosCliente = (e) => {
         e.preventDefault();
@@ -473,20 +519,28 @@ export default function VistaCliente({ codigoQrInicial }) {
             return;
         }
 
-        // Si es un nuevo cliente o cambió de DNI, crea una nueva sesión aislada y limpia el carrito
-        const cambioPersona = !sesionId || (clienteDni && clienteDni !== dniLimpio);
-        const nuevaSesion = cambioPersona ? generarSesionId() : sesionId;
+        // Si la mesa está libre o cambió de DNI, crea nueva sesión limpia y vacía el carrito anterior
+        const mismaSesionOcupada =
+            mesa?.estado === "ocupada" &&
+            sesionId &&
+            mesa?.sesion_activa === sesionId &&
+            clienteDni === dniLimpio;
+        const nuevaSesion = mismaSesionOcupada ? sesionId : generarSesionId();
 
-        if (cambioPersona) {
+        if (!mismaSesionOcupada) {
             setCarrito([]);
             setNotasPedido("");
             setPedidosMesa([]);
+            setCuponAplicado("");
+            setCuponInput("");
+            setCuponFeedback(null);
         }
 
         setErrorRegistro("");
         setClienteNombre(nombreLimpio);
         setClienteDni(dniLimpio);
         setSesionId(nuevaSesion);
+        setRegistroConfirmadoEnVisita(true);
         setModalNombreAbierto(false);
         guardarJsonLocal(clienteStorageKey, {
             nombre: nombreLimpio,
@@ -534,23 +588,34 @@ export default function VistaCliente({ codigoQrInicial }) {
         setMetodoEnviando(metodoPago);
         setFeedback(null);
         try {
+            const factorDescuento = cuponAplicado ? 0.9 : 1;
+            const notaBase = notasPedido.trim();
+            const notaCupon = cuponAplicado
+                ? `Cupón ${cuponAplicado} aplicado (-10%, ahorró ${formatearPrecio(descuentoCarrito)})`
+                : "";
+            const notasFinales = [notaBase, notaCupon].filter(Boolean).join(" | ");
+
             const payload = {
                 mesa_id: mesa.id,
                 cliente_nombre: clienteNombre.trim(),
                 cliente_dni: clienteDni.trim(),
                 sesion_id: sesionId,
                 metodo_pago: metodoPago,
-                notas: notasPedido.trim() || undefined,
+                notas: notasFinales || undefined,
                 items: carrito.map((item) => ({
                     plato_id: item.plato_id,
                     cantidad: item.cantidad,
-                    precio_unitario: item.precio_unitario,
+                    precio_unitario:
+                        Math.round(item.precio_unitario * factorDescuento * 100) / 100,
                     observaciones: item.observaciones?.trim() || undefined,
                 })),
             };
             const creado = await crearPedido(payload);
             setCarrito([]);
             setNotasPedido("");
+            setCuponAplicado("");
+            setCuponInput("");
+            setCuponFeedback(null);
             setMesa((prev) =>
                 prev
                     ? {
@@ -708,11 +773,67 @@ export default function VistaCliente({ codigoQrInicial }) {
                             onChange={(e) => setNotasPedido(e.target.value)}
                         />
 
+                        <div className="coupon-box">
+                            <div className="coupon-input-row">
+                                <input
+                                    className="input coupon-input"
+                                    type="text"
+                                    maxLength={24}
+                                    placeholder="Código de descuento (ej. SAZON10-0001)"
+                                    value={cuponInput}
+                                    disabled={Boolean(cuponAplicado)}
+                                    onChange={(e) =>
+                                        setCuponInput(e.target.value.toUpperCase())
+                                    }
+                                />
+                                {cuponAplicado ? (
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm"
+                                        onClick={quitarCupon}
+                                    >
+                                        Quitar
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        className="btn btn-dark btn-sm"
+                                        onClick={aplicarCupon}
+                                    >
+                                        Aplicar
+                                    </button>
+                                )}
+                            </div>
+                            {cuponFeedback && (
+                                <div
+                                    className={`coupon-msg ${
+                                        cuponFeedback.type === "success"
+                                            ? "coupon-msg-ok"
+                                            : "coupon-msg-err"
+                                    }`}
+                                >
+                                    {cuponFeedback.message}
+                                </div>
+                            )}
+                        </div>
+
                         <div className="cart-totals-box">
                             <div className="cart-total-sub">
                                 <span>Platos seleccionados</span>
                                 <span>{totalItemsCarrito}</span>
                             </div>
+                            {descuentoCarrito > 0 && (
+                                <>
+                                    <div className="cart-total-sub">
+                                        <span>Subtotal</span>
+                                        <span>{formatearPrecio(subtotalCarrito)}</span>
+                                    </div>
+                                    <div className="cart-total-sub coupon-discount-row">
+                                        <span>Descuento ({cuponAplicado} · 10%)</span>
+                                        <span>-{formatearPrecio(descuentoCarrito)}</span>
+                                    </div>
+                                </>
+                            )}
                             <div className="total-row">
                                 <span>Total a pagar</span>
                                 <span className="total-amount">
@@ -1554,7 +1675,10 @@ export default function VistaCliente({ codigoQrInicial }) {
                                 <ArrowRight size={16} />
                             </button>
 
-                            {clienteNombre && /^\d{8}$/.test(clienteDni) && sesionId && (
+                            {registroConfirmadoEnVisita &&
+                                clienteNombre &&
+                                /^\d{8}$/.test(clienteDni) &&
+                                sesionId && (
                                 <>
                                     <button
                                         type="button"
