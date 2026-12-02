@@ -6784,6 +6784,139 @@ h3,
     margin-left: 0.35rem;
 }
 
+/* ==========================================================================
+   LLAMAR AL MESERO, ALERTAS SONORAS Y CONTROL DE STOCK DIARIO
+   ========================================================================== */
+.meta-chip-call {
+    background: #FFF7ED;
+    color: #9A3412;
+    border: 1px solid #FED7AA;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.meta-chip-call:hover {
+    background: #9A3412;
+    color: #FFFFFF;
+    border-color: #9A3412;
+}
+
+.llamar-quick-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+/* Alerta prioritaria de mesas llamando en Vista Mesero */
+.mesero-calls-banner {
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    border-left: 4px solid #9A3412;
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.mesero-calls-head {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: #9A3412;
+    font-size: 0.88rem;
+}
+
+.mesero-calls-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.mesero-call-item {
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.mesero-call-reason {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.croquis-bay-calling {
+    background: #FFF7ED !important;
+    outline: 2px solid #9A3412;
+    outline-offset: -2px;
+}
+
+.floor-alert-chip.calling {
+    background: #9A3412;
+    color: #FFFFFF;
+}
+
+/* Stock diario y platos agotados en Cliente y Admin */
+.product-agotado {
+    opacity: 0.68;
+}
+
+.product-agotado .product-img-v2 {
+    filter: grayscale(85%);
+}
+
+.product-badge-agotado {
+    background: #991B1B !important;
+    color: #FFFFFF !important;
+}
+
+.product-badge-low {
+    background: #B45309 !important;
+    color: #FFFFFF !important;
+}
+
+.admin-stock-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    padding: 0.35rem 0;
+}
+
+.admin-stock-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.stock-mini-btn {
+    border: 1px solid var(--border-strong);
+    background: #FFFFFF;
+    color: var(--text);
+    border-radius: 5px;
+    padding: 0.16rem 0.42rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.stock-mini-btn:hover {
+    background: #1C1917;
+    color: #FFFFFF;
+    border-color: #1C1917;
+}
+
 /* Reglas de impresión térmica 80mm (conservadas íntegras + ocultar sidebar POS) */
 @media print {
     @page {

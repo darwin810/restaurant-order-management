@@ -3,12 +3,14 @@ import {
     AlertTriangle,
     Check,
     Leaf,
+    Package,
     Pencil,
     Plus,
     QrCode,
     RefreshCw,
     Sparkles,
     Tag,
+    TicketPercent,
     Trash2,
     Upload,
     Utensils,
@@ -16,6 +18,7 @@ import {
 } from "lucide-react";
 import {
     actualizarCategoria,
+    actualizarCupon,
     actualizarDisponibilidadProducto,
     actualizarEstadoCategoria,
     actualizarIngrediente,
@@ -23,11 +26,14 @@ import {
     asignarIngredienteProducto,
     asignarIngredientesLote,
     crearCategoria,
+    crearCupon,
     crearIngrediente,
     crearMesa,
     crearProducto,
+    eliminarCupon,
     eliminarIngrediente,
     obtenerCategorias,
+    obtenerCupones,
     obtenerIngredientes,
     obtenerMesas,
     obtenerProductosAdmin,
@@ -55,6 +61,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
     const [productos, setProductos] = useState([]);
     const [categorias, setCategorias] = useState([]);
     const [ingredientesCatalogo, setIngredientesCatalogo] = useState([]);
+    const [cupones, setCupones] = useState([]);
     const [mesas, setMesas] = useState([]);
     const [cargando, setCargando] = useState(true);
     const [feedback, setFeedback] = useState(null);
@@ -63,6 +70,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
     const [platoNombre, setPlatoNombre] = useState("");
     const [platoDesc, setPlatoDesc] = useState("");
     const [platoPrecio, setPlatoPrecio] = useState("");
+    const [platoStock, setPlatoStock] = useState("");
     const [platoCategoriaId, setPlatoCategoriaId] = useState("");
     const [platoArchivo, setPlatoArchivo] = useState(null);
     const [autoDetectarIA, setAutoDetectarIA] = useState(true);
@@ -74,8 +82,16 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
     const [editNombre, setEditNombre] = useState("");
     const [editDesc, setEditDesc] = useState("");
     const [editPrecio, setEditPrecio] = useState("");
+    const [editStock, setEditStock] = useState("");
     const [editCatId, setEditCatId] = useState("");
     const [guardandoEdicion, setGuardandoEdicion] = useState(false);
+
+    // Form nuevo cupón promocional
+    const [cuponCodigo, setCuponCodigo] = useState("");
+    const [cuponPorcentaje, setCuponPorcentaje] = useState("15");
+    const [cuponUsosMax, setCuponUsosMax] = useState("20");
+    const [cuponDias, setCuponDias] = useState("30");
+    const [guardandoCupon, setGuardandoCupon] = useState(false);
 
     // Modal ingredientes del plato + detección con IA
     const [platoIngId, setPlatoIngId] = useState(null);
@@ -106,16 +122,19 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
     const cargarDatos = useCallback(async () => {
         setCargando(true);
         try {
-            const [listaProd, listaCat, listaIng, listaMesas] = await Promise.all([
-                obtenerProductosAdmin(),
-                obtenerCategorias(),
-                obtenerIngredientes(),
-                obtenerMesas(),
-            ]);
+            const [listaProd, listaCat, listaIng, listaMesas, listaCupones] =
+                await Promise.all([
+                    obtenerProductosAdmin(),
+                    obtenerCategorias(),
+                    obtenerIngredientes(),
+                    obtenerMesas(),
+                    obtenerCupones().catch(() => []),
+                ]);
             setProductos(listaProd);
             setCategorias(listaCat);
             setIngredientesCatalogo(listaIng);
             setMesas(listaMesas);
+            setCupones(Array.isArray(listaCupones) ? listaCupones : []);
             if (!platoCategoriaId && listaCat.length > 0) {
                 setPlatoCategoriaId(String(listaCat[0].id));
             }
@@ -144,6 +163,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                 nombre: nombreLimpio,
                 descripcion: descLimpia || null,
                 precio: Number(platoPrecio),
+                stock: platoStock === "" ? null : Number(platoStock),
             });
 
             if (platoArchivo && nuevo?.id) {
@@ -166,6 +186,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
             setPlatoNombre("");
             setPlatoDesc("");
             setPlatoPrecio("");
+            setPlatoStock("");
             setPlatoArchivo(null);
             setFeedback({
                 type: "success",
@@ -186,6 +207,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
         setEditNombre(plato.nombre || "");
         setEditDesc(plato.descripcion || "");
         setEditPrecio(String(plato.precio ?? ""));
+        setEditStock(plato.stock === null || plato.stock === undefined ? "" : String(plato.stock));
         setEditCatId(String(plato.categoria_id ?? ""));
     };
 
@@ -200,6 +222,7 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                 nombre: editNombre.trim(),
                 descripcion: editDesc.trim() || null,
                 precio: Number(editPrecio),
+                stock: editStock === "" ? null : Number(editStock),
             });
             setPlatoEditando(null);
             setFeedback({
@@ -211,6 +234,74 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
             setFeedback({ type: "error", message: err.message });
         } finally {
             setGuardandoEdicion(false);
+        }
+    };
+
+    const handleAjusteRapidoStock = async (plato, nuevoStock) => {
+        setFeedback(null);
+        try {
+            await actualizarProducto(plato.id, { stock: nuevoStock });
+            setFeedback({
+                type: "success",
+                message:
+                    nuevoStock === null
+                        ? `Stock de "${plato.nombre}" cambiado a ilimitado.`
+                        : nuevoStock === 0
+                        ? `"${plato.nombre}" marcado como agotado (0).`
+                        : `Stock de "${plato.nombre}" actualizado a ${nuevoStock}.`,
+            });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        }
+    };
+
+    const handleCrearCupon = async (e) => {
+        e.preventDefault();
+        if (!cuponCodigo.trim()) return;
+        setGuardandoCupon(true);
+        setFeedback(null);
+        try {
+            const creado = await crearCupon({
+                codigo: cuponCodigo.trim().toUpperCase(),
+                porcentaje: Number(cuponPorcentaje),
+                usos_maximos: Number(cuponUsosMax) || 1,
+                dias_vigencia: cuponDias === "" ? null : Number(cuponDias),
+            });
+            setCuponCodigo("");
+            setCuponPorcentaje("15");
+            setCuponUsosMax("20");
+            setCuponDias("30");
+            setFeedback({
+                type: "success",
+                message: `Cupón "${creado.codigo}" (-${creado.porcentaje}%) creado correctamente.`,
+            });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setGuardandoCupon(false);
+        }
+    };
+
+    const handleToggleCupon = async (cupon) => {
+        setFeedback(null);
+        try {
+            await actualizarCupon(cupon.id, { activo: !cupon.activo });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        }
+    };
+
+    const handleEliminarCupon = async (cupon) => {
+        setFeedback(null);
+        try {
+            await eliminarCupon(cupon.id);
+            setFeedback({ type: "success", message: `Cupón "${cupon.codigo}" eliminado.` });
+            await cargarDatos();
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
         }
     };
 
@@ -514,6 +605,14 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                     </button>
                     <button
                         type="button"
+                        className={`pill ${subVista === "cupones" ? "active" : ""}`}
+                        onClick={() => setSubVista("cupones")}
+                    >
+                        <TicketPercent size={14} style={{ marginRight: 5, verticalAlign: -2 }} />
+                        Cupones ({cupones.length})
+                    </button>
+                    <button
+                        type="button"
                         className={`pill ${subVista === "mesas" ? "active" : ""}`}
                         onClick={() => setSubVista("mesas")}
                     >
@@ -575,6 +674,15 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                 placeholder="Precio (S/)"
                                 value={platoPrecio}
                                 onChange={(e) => setPlatoPrecio(e.target.value)}
+                            />
+                            <input
+                                className="input"
+                                type="number"
+                                step="1"
+                                min="0"
+                                placeholder="Stock diario (vacío = ilimitado)"
+                                value={platoStock}
+                                onChange={(e) => setPlatoStock(e.target.value)}
                             />
                             <input
                                 className="input"
@@ -664,6 +772,73 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                                     {plato.categoria} ·{" "}
                                                     {formatearPrecio(plato.precio)}
                                                 </span>
+
+                                                {/* Control rápido de stock diario */}
+                                                <div className="admin-stock-bar">
+                                                    <span
+                                                        className={`badge ${
+                                                            plato.stock === null ||
+                                                            plato.stock === undefined
+                                                                ? "badge-entregado"
+                                                                : Number(plato.stock) <= 0
+                                                                ? "badge-cancelado"
+                                                                : Number(plato.stock) <= 5
+                                                                ? "badge-pendiente"
+                                                                : "badge-listo"
+                                                        }`}
+                                                    >
+                                                        <Package size={11} />
+                                                        <span>
+                                                            {plato.stock === null ||
+                                                            plato.stock === undefined
+                                                                ? "Stock ilimitado"
+                                                                : Number(plato.stock) <= 0
+                                                                ? "Agotado (0)"
+                                                                : `Stock: ${plato.stock}`}
+                                                        </span>
+                                                    </span>
+                                                    <div className="admin-stock-btns">
+                                                        <button
+                                                            type="button"
+                                                            className="stock-mini-btn"
+                                                            title="Sumar 5 al stock"
+                                                            onClick={() =>
+                                                                handleAjusteRapidoStock(
+                                                                    plato,
+                                                                    (Number(plato.stock) || 0) + 5
+                                                                )
+                                                            }
+                                                        >
+                                                            +5
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="stock-mini-btn"
+                                                            title="Marcar como agotado (0)"
+                                                            onClick={() =>
+                                                                handleAjusteRapidoStock(plato, 0)
+                                                            }
+                                                        >
+                                                            0
+                                                        </button>
+                                                        {plato.stock !== null &&
+                                                            plato.stock !== undefined && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="stock-mini-btn"
+                                                                    title="Dejar sin límite de stock"
+                                                                    onClick={() =>
+                                                                        handleAjusteRapidoStock(
+                                                                            plato,
+                                                                            null
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    ∞
+                                                                </button>
+                                                            )}
+                                                    </div>
+                                                </div>
                                                 {plato.descripcion && (
                                                     <p className="admin-dish-desc">
                                                         {plato.descripcion}
@@ -976,6 +1151,140 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                 </div>
             )}
 
+            {subVista === "cupones" && (
+                <div className="admin-stack">
+                    <form className="card admin-form" onSubmit={handleCrearCupon}>
+                        <div className="section-header">
+                            <div>
+                                <h2>Nuevo cupón de descuento</h2>
+                                <p className="mesa-meta">
+                                    Crea códigos promocionales (los cupones SAZON10-XXXX se generan automáticamente al pagar cada boleta).
+                                </p>
+                            </div>
+                        </div>
+                        <div className="form-grid">
+                            <input
+                                className="input"
+                                type="text"
+                                required
+                                placeholder="Código (ej. FINDE20, 2X1CHICHA)"
+                                value={cuponCodigo}
+                                onChange={(e) =>
+                                    setCuponCodigo(e.target.value.toUpperCase())
+                                }
+                            />
+                            <input
+                                className="input"
+                                type="number"
+                                min="1"
+                                max="90"
+                                required
+                                placeholder="Descuento (%)"
+                                value={cuponPorcentaje}
+                                onChange={(e) => setCuponPorcentaje(e.target.value)}
+                            />
+                            <input
+                                className="input"
+                                type="number"
+                                min="1"
+                                required
+                                placeholder="Usos máximos (ej. 20)"
+                                value={cuponUsosMax}
+                                onChange={(e) => setCuponUsosMax(e.target.value)}
+                            />
+                            <input
+                                className="input"
+                                type="number"
+                                min="1"
+                                placeholder="Vigencia en días (vacío = sin límite)"
+                                value={cuponDias}
+                                onChange={(e) => setCuponDias(e.target.value)}
+                            />
+                        </div>
+                        <div>
+                            <button
+                                type="submit"
+                                className="btn btn-primary btn-sm"
+                                disabled={guardandoCupon}
+                            >
+                                <Plus size={14} />
+                                <span>
+                                    {guardandoCupon ? "Guardando..." : "Crear cupón"}
+                                </span>
+                            </button>
+                        </div>
+                    </form>
+
+                    <div className="card">
+                        <div className="section-header">
+                            <h2>Cupones registrados en base de datos ({cupones.length})</h2>
+                        </div>
+                        {cupones.length === 0 ? (
+                            <div className="empty-state">No hay cupones registrados aún.</div>
+                        ) : (
+                            <div className="simple-list">
+                                {cupones.map((cup) => {
+                                    const expirado =
+                                        cup.expira_en &&
+                                        new Date(cup.expira_en).getTime() < Date.now();
+                                    const agotado = cup.usos_actuales >= cup.usos_maximos;
+                                    const estadoLabel = !cup.activo
+                                        ? "Inactivo"
+                                        : agotado
+                                        ? "Usado"
+                                        : expirado
+                                        ? "Expirado"
+                                        : "Disponible";
+                                    const badgeClass =
+                                        estadoLabel === "Disponible"
+                                            ? "badge-listo"
+                                            : estadoLabel === "Usado"
+                                            ? "badge-entregado"
+                                            : "badge-cancelado";
+                                    const fechaExp = cup.expira_en
+                                        ? new Date(cup.expira_en).toLocaleDateString("es-PE")
+                                        : "Sin vencimiento";
+
+                                    return (
+                                        <div key={cup.id} className="simple-list-row">
+                                            <div>
+                                                <strong style={{ fontFamily: "monospace", fontSize: "0.95rem" }}>
+                                                    {cup.codigo}
+                                                </strong>
+                                                <span className="mesa-meta">
+                                                    {" "}
+                                                    · -{cup.porcentaje}% · Usos: {cup.usos_actuales}/{cup.usos_maximos} · Vence: {fechaExp}
+                                                </span>
+                                            </div>
+                                            <div className="toolbar-actions">
+                                                <span className={`badge ${badgeClass}`}>
+                                                    {estadoLabel}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-secondary btn-sm"
+                                                    onClick={() => handleToggleCupon(cup)}
+                                                >
+                                                    {cup.activo ? "Desactivar" : "Activar"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-secondary btn-sm"
+                                                    title="Eliminar cupón"
+                                                    onClick={() => handleEliminarCupon(cup)}
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {subVista === "mesas" && (
                 <div className="admin-stack">
                     <form className="card admin-form" onSubmit={handleCrearMesa}>
@@ -1135,6 +1444,19 @@ export default function VistaAdmin({ onAbrirMesaCliente }) {
                                     required
                                     value={editPrecio}
                                     onChange={(e) => setEditPrecio(e.target.value)}
+                                />
+                            </label>
+
+                            <label className="admin-field-label">
+                                Stock diario (dejar vacío para ilimitado; 0 = Agotado)
+                                <input
+                                    className="input"
+                                    type="number"
+                                    step="1"
+                                    min="0"
+                                    placeholder="Ilimitado"
+                                    value={editStock}
+                                    onChange={(e) => setEditStock(e.target.value)}
                                 />
                             </label>
 

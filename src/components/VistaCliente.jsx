@@ -594,7 +594,7 @@ export default function VistaCliente({ codigoQrInicial }) {
             setCarrito([]);
             setNotasPedido("");
             setPedidosMesa([]);
-            setCuponAplicado("");
+            setCuponAplicado(null);
             setCuponInput("");
             setCuponFeedback(null);
         }
