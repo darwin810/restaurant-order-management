@@ -30,6 +30,14 @@ function escaparHtml(str) {
         .replace(/"/g, "&quot;");
 }
 
+function validarDocumentoCliente(valor) {
+    const documento = String(valor ?? "").replace(/\D/g, "");
+    if (!documento) return "Sin documento";
+    if (documento.length === 8) return `DNI ${documento}`;
+    if (documento.length === 11) return `RUC ${documento}`;
+    return "Documento inválido";
+}
+
 export default function BoletaModal({
     pedido,
     mapaPlatos,
@@ -61,7 +69,7 @@ export default function BoletaModal({
             const mesaLabel =
                 pedido.numero_mesa || numeroMesaFallback || `Mesa #${pedido.mesa_id}`;
             const nombreCliente = pedido.cliente_nombre || "Clientes Varios";
-            const dniCliente = pedido.cliente_dni || "Sin documento";
+            const dniCliente = validarDocumentoCliente(pedido.cliente_dni);
             const metodoLabel = labelMetodoPago(pedido.metodo_pago);
             const fechaEmision = formatearFechaHora(pedido.creado_en);
             const logoUrl = `${window.location.origin}/logo-el-sazon.jpg`;
@@ -228,7 +236,9 @@ export default function BoletaModal({
     <div class="center">
       <img src="${logoUrl}" alt="El Sazón" class="logo" />
       <div class="brand-title">EL SAZÓN</div>
-      <div class="doc-type">BOLETA DE VENTA ELECTRÓNICA</div>
+      <div class="doc-type">COMPROBANTE DE DEMOSTRACIÓN</div>
+      <div>RUC: PENDIENTE DE CONFIGURAR</div>
+      <div>NO VÁLIDO COMO COMPROBANTE TRIBUTARIO</div>
       <div class="doc-num">${serieNumero}</div>
     </div>
 
@@ -335,7 +345,7 @@ export default function BoletaModal({
     const igv = Math.round((total - opGravada) * 100) / 100;
     const mesaLabel = pedido.numero_mesa || numeroMesaFallback || `Mesa #${pedido.mesa_id}`;
     const nombreCliente = pedido.cliente_nombre || "Clientes Varios";
-    const dniCliente = pedido.cliente_dni || "Sin documento";
+    const dniCliente = validarDocumentoCliente(pedido.cliente_dni);
     const metodoLabel = labelMetodoPago(pedido.metodo_pago);
     const fechaEmision = formatearFechaHora(pedido.creado_en);
 
@@ -403,7 +413,9 @@ export default function BoletaModal({
                                 className="boleta-logo-img"
                             />
                             <strong>EL SAZÓN</strong>
-                            <span>BOLETA DE VENTA ELECTRÓNICA</span>
+                            <span>COMPROBANTE DE DEMOSTRACIÓN</span>
+                            <span>RUC: PENDIENTE DE CONFIGURAR</span>
+                            <span>NO VÁLIDO COMO COMPROBANTE TRIBUTARIO</span>
                             <span className="boleta-serie">{serieNumero}</span>
                         </div>
 

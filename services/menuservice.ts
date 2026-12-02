@@ -1,4 +1,27 @@
-import { obtenerMenu, crearCategoria, obtenerCategorias, actualizarCategoria, cambiarEstadoCategoria, crearProducto, NuevoProducto, obtenerProductosAdmin, actualizarProducto, cambiarDisponibilidadProducto, actualizarImagenProducto, ActualizarProducto, crearIngrediente, obtenerIngredientes, asignarIngredienteAProducto, obtenerIngredientesPorProducto, NuevoIngrediente, obtenerMenuCompletoIA } from "../models/menumodel";
+import {
+    obtenerMenu,
+    crearCategoria,
+    obtenerCategorias,
+    actualizarCategoria,
+    cambiarEstadoCategoria,
+    crearProducto,
+    NuevoProducto,
+    obtenerProductosAdmin,
+    actualizarProducto,
+    cambiarDisponibilidadProducto,
+    actualizarImagenProducto,
+    ActualizarProducto,
+    crearIngrediente,
+    obtenerIngredientes,
+    asignarIngredienteAProducto,
+    obtenerIngredientesPorProducto,
+    eliminarIngredienteDeProducto,
+    actualizarIngrediente,
+    eliminarIngrediente,
+    asegurarYVincularIngredientes,
+    NuevoIngrediente,
+    obtenerMenuCompletoIA,
+} from "../models/menumodel";
 
 export async function listarMenu() {
     const menu = await obtenerMenu();
@@ -55,6 +78,29 @@ export async function vincularIngredienteProducto(productoId: number, ingredient
 export async function listarIngredientesProducto(productoId: number) {
     return await obtenerIngredientesPorProducto(productoId);
 }
+
+export async function desvincularIngredienteProducto(productoId: number, ingredienteId: number) {
+    return await eliminarIngredienteDeProducto(productoId, ingredienteId);
+}
+
+export async function editarIngrediente(
+    id: number,
+    datos: { nombre?: string; es_alergeno?: boolean | null }
+) {
+    return await actualizarIngrediente(id, datos);
+}
+
+export async function borrarIngrediente(id: number) {
+    return await eliminarIngrediente(id);
+}
+
+export async function vincularIngredientesEnLote(
+    productoId: number,
+    lista: { nombre: string; es_alergeno: boolean }[]
+) {
+    return await asegurarYVincularIngredientes(productoId, lista);
+}
+
 export async function listarMenuCompletoIA() {
     return await obtenerMenuCompletoIA();
 }
