@@ -1,4 +1,5 @@
 import os
+import re
 import json
 from pathlib import Path
 from urllib.request import urlopen
@@ -9,18 +10,23 @@ from openai import OpenAI, RateLimitError, APIError
 load_dotenv(Path(__file__).with_name(".env"))
 
 BACKEND_MENU_URL = os.getenv("BACKEND_MENU_URL", "http://localhost:3000/api/menu/ia")
-MODELO_PRINCIPAL = os.getenv("OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")
-MODELO_RESPALDO = os.getenv("OPENROUTER_FALLBACK_MODEL", "google/gemma-3-27b-it:free")
+MODELO_PRINCIPAL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free")
+MODELOS_RESPALDO_DEFAULT = [
+    "baidu/ernie-5.5-flash-preview:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "nvidia/nemotron-3.5-lightning:free",
+]
+MODELO_RESPALDO = os.getenv("OPENROUTER_FALLBACK_MODEL", "")
 
 cliente = OpenAI(
     base_url="https://openrouter.ai/api/v1",
     api_key=os.getenv("OPENROUTER_API_KEY"),
-    timeout=8.0,
+    timeout=15.0,
     max_retries=0
 )
 
 
-def obtener_menu_desde_backend(timeout: float = 2.0):
+def obtener_menu_desde_backend(timeout: float = 3.0):
     try:
         with urlopen(BACKEND_MENU_URL, timeout=timeout) as resp:
             if resp.status != 200:
@@ -35,17 +41,38 @@ def _llamar_modelo(modelo: str, mensajes: list):
     respuesta = cliente.chat.completions.create(
         model=modelo,
         messages=mensajes,
-        max_tokens=350
+        max_tokens=700,
+        temperature=0.6
     )
     contenido = respuesta.choices[0].message.content
     return contenido.strip() if contenido else ""
+
+
+def _respuesta_respaldo_menu(mensaje: str, menu_datos):
+    if not menu_datos:
+        return "Disculpa, en este momento no puedo consultar la carta. Puedes revisar los platos directamente en pantalla o consultar con el personal de El Sazón."
+
+    texto = mensaje.lower()
+    match_presupuesto = re.search(r"(?:s/?\.?\s*|soles?\s*|tengo\s*)(\d+(?:\.\d+)?)", texto)
+    platos = menu_datos
+    if match_presupuesto:
+        limite = float(match_presupuesto.group(1))
+        filtrados = [p for p in menu_datos if float(p.get("precio", 0)) <= limite]
+        if filtrados:
+            platos = filtrados
+
+    resumen = ", ".join(
+        f"{p.get('nombre')} (S/ {float(p.get('precio', 0)):.2f})"
+        for p in platos[:4]
+    )
+    return f"¡Hola! En El Sazón hoy te puedo recomendar: {resumen}. Si buscas algo sin algún ingrediente o alérgeno en especial, dímelo y lo revisamos juntos."
 
 
 def responder(mensaje, historial=None, menu=None):
     menu_datos = menu if menu is not None else obtener_menu_desde_backend()
 
     instrucciones = """
-Eres el mesero virtual de un restaurante. Hablas de forma cálida, cercana, natural y directa (máximo 3 o 4 líneas, sin listas largas ni tecnicismos).
+Eres el mesero virtual de El Sazón (restaurante gourmet). Hablas de forma cálida, cercana, natural y directa (máximo 3 o 4 líneas, sin listas largas ni tecnicismos).
 
 Reglas:
 - Responde en español, como un mesero amable atendiendo en mesa.
@@ -66,8 +93,11 @@ Reglas:
     mensajes.append({"role": "user", "content": mensaje})
 
     modelos = [MODELO_PRINCIPAL]
-    if MODELO_RESPALDO and MODELO_RESPALDO != MODELO_PRINCIPAL:
+    if MODELO_RESPALDO and MODELO_RESPALDO not in modelos:
         modelos.append(MODELO_RESPALDO)
+    for m in MODELOS_RESPALDO_DEFAULT:
+        if m not in modelos:
+            modelos.append(m)
 
     for modelo in modelos:
         try:
@@ -77,7 +107,7 @@ Reglas:
         except (RateLimitError, APIError, Exception):
             continue
 
-    return "Disculpa, en este momento el asistente está un poco ocupado. Si deseas, puedes revisar el menú o consultar directamente con el personal del restaurante."
+    return _respuesta_respaldo_menu(mensaje, menu_datos)
 
 
 if __name__ == "__main__":

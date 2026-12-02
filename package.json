@@ -10,6 +10,7 @@
     "build": "vite build",
     "build:front": "vite build",
     "vercel-build": "vite build",
+    "ia": ".\\ia\\venv\\Scripts\\uvicorn.exe main:app --app-dir ia --host 127.0.0.1 --port 8000",
     "dev:ia": ".\\ia\\venv\\Scripts\\uvicorn.exe main:app --app-dir ia --host 127.0.0.1 --port 8000"
   },
   "keywords": [],
