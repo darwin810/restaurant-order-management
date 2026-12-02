@@ -2,10 +2,10 @@
   "name": "restaurante-inte",
   "version": "1.0.0",
   "description": "",
-  "main": "server.js",
+  "main": "server.ts",
   "scripts": {
-    "dev": "nodemon server.js",
-    "start": "node server.js"
+    "dev": "nodemon --exec tsx server.ts",
+    "start": "tsx server.ts"
   },
   "keywords": [],
   "author": "yerson darwin",
