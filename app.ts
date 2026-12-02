@@ -4,6 +4,7 @@ import mesaRoutes from "./routes/mesaroutes";
 import pedidoRoutes from "./routes/pedidoroutes";
 import pagoRoutes from "./routes/pagoroutes";
 import iaRoutes from "./routes/iaroutes";
+import cuponRoutes from "./routes/cuponroutes";
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.use("/api/mesas", mesaRoutes);
 app.use("/api/pedidos", pedidoRoutes);
 app.use("/api/pagos", pagoRoutes);
 app.use("/api/ia", iaRoutes);
+app.use("/api/cupones", cuponRoutes);
 
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
     if (err instanceof SyntaxError && "body" in err) {

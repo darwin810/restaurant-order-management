@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     BellRing,
     CheckCheck,
@@ -12,15 +12,20 @@ import {
     User,
     Users,
     Utensils,
+    Volume2,
+    VolumeX,
     X,
 } from "lucide-react";
 import {
     actualizarEstadoMesa,
     actualizarEstadoPedido,
+    atenderLlamadaMesero,
+    obtenerLlamadasMesero,
     obtenerMenu,
     obtenerMesas,
     obtenerPedidos,
 } from "../services/api";
+import { reproducirCampana } from "../utils/sonido";
 import MesaQRCard from "./MesaQRCard";
 
 const DEFAULT_LAN_ORIGIN = "http://10.131.189.144:5173";
@@ -185,13 +190,17 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
     const [tabMovil, setTabMovil] = useState("mesas");
     const [mesas, setMesas] = useState([]);
     const [pedidos, setPedidos] = useState([]);
+    const [llamadas, setLlamadas] = useState([]);
     const [menu, setMenu] = useState([]);
     const [cargando, setCargando] = useState(true);
-    const [autoSync, setAutoSync] = useState(true);
+    const [autoSync] = useState(true);
+    const [sonidoActivo, setSonidoActivo] = useState(true);
     const [ocupadoId, setOcupadoId] = useState("");
     const [mesaSeleccionada, setMesaSeleccionada] = useState(null);
     const [mostrarQrEnSheet, setMostrarQrEnSheet] = useState(false);
     const [feedback, setFeedback] = useState(null);
+    const llamadasVistasRef = useRef(null);
+    const listosVistosRef = useRef(null);
 
     const baseUrlQr =
         window.location.origin.includes("localhost") ||
@@ -205,28 +214,65 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
         return m;
     }, [menu]);
 
-    const cargarTodo = useCallback(async (silencioso = false) => {
-        if (!silencioso) setCargando(true);
-        try {
-            const [listaMesas, listaPedidos, listaMenu] = await Promise.all([
-                obtenerMesas(),
-                obtenerPedidos(),
-                obtenerMenu().catch(() => []),
-            ]);
-            setMesas(listaMesas);
-            setPedidos(listaPedidos);
-            setMenu(listaMenu);
-            setMesaSeleccionada((actual) =>
-                actual ? listaMesas.find((m) => m.id === actual.id) || null : null
-            );
-        } catch (err) {
-            if (!silencioso) {
-                setFeedback({ type: "error", message: err.message });
+    const cargarTodo = useCallback(
+        async (silencioso = false) => {
+            if (!silencioso) setCargando(true);
+            try {
+                const [listaMesas, listaPedidos, listaLlamadas, listaMenu] =
+                    await Promise.all([
+                        obtenerMesas(),
+                        obtenerPedidos(),
+                        obtenerLlamadasMesero().catch(() => []),
+                        obtenerMenu().catch(() => []),
+                    ]);
+                setMesas(listaMesas);
+                setPedidos(listaPedidos);
+                setLlamadas(Array.isArray(listaLlamadas) ? listaLlamadas : []);
+                setMenu(listaMenu);
+                setMesaSeleccionada((actual) =>
+                    actual ? listaMesas.find((m) => m.id === actual.id) || null : null
+                );
+
+                // Detectar nuevas llamadas de mesa o nuevos pedidos listos para sonar la campana
+                const idsLlam = (Array.isArray(listaLlamadas) ? listaLlamadas : []).map((l) =>
+                    Number(l.id)
+                );
+                if (llamadasVistasRef.current === null) {
+                    llamadasVistasRef.current = new Set(idsLlam);
+                } else {
+                    const hayNuevaLlamada = idsLlam.some(
+                        (id) => !llamadasVistasRef.current.has(id)
+                    );
+                    if (hayNuevaLlamada && sonidoActivo) {
+                        reproducirCampana("llamada");
+                    }
+                    for (const id of idsLlam) llamadasVistasRef.current.add(id);
+                }
+
+                const idsListos = listaPedidos
+                    .filter((p) => p.estado === "listo")
+                    .map((p) => Number(p.id));
+                if (listosVistosRef.current === null) {
+                    listosVistosRef.current = new Set(idsListos);
+                } else {
+                    const hayNuevoListo = idsListos.some(
+                        (id) => !listosVistosRef.current.has(id)
+                    );
+                    if (hayNuevoListo && sonidoActivo) {
+                        reproducirCampana("listo");
+                    }
+                    for (const id of idsListos) listosVistosRef.current.add(id);
+                }
+            } catch (err) {
+                if (!silencioso) {
+                    setFeedback({ type: "error", message: err.message });
+                }
+            } finally {
+                if (!silencioso) setCargando(false);
             }
-        } finally {
-            if (!silencioso) setCargando(false);
-        }
-    }, []);
+        },
+        [sonidoActivo]
+    );
 
     useEffect(() => {
         cargarTodo(false);
@@ -308,6 +354,29 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
         }
     };
 
+    const mesasConLlamada = useMemo(() => {
+        const set = new Set();
+        for (const l of llamadas) set.add(Number(l.mesa_id));
+        return set;
+    }, [llamadas]);
+
+    const atenderLlamada = async (llamada) => {
+        setOcupadoId(`llamada-${llamada.id}`);
+        setFeedback(null);
+        try {
+            await atenderLlamadaMesero(llamada.id);
+            setFeedback({
+                type: "success",
+                message: `Llamada de ${llamada.numero_mesa || `Mesa #${llamada.mesa_id}`} marcada como atendida.`,
+            });
+            await cargarTodo(false);
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setOcupadoId("");
+        }
+    };
+
     const abrirMesaSheet = (mesa) => {
         setMesaSeleccionada(mesa);
         setMostrarQrEnSheet(false);
@@ -327,15 +396,30 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
                         <h2 className="mesero-hero-title">Control de Salón</h2>
                     </div>
 
-                    <button
-                        type="button"
-                        className="mesero-refresh-btn"
-                        disabled={cargando}
-                        onClick={() => cargarTodo(false)}
-                        aria-label="Actualizar salón y pedidos"
-                    >
-                        <RefreshCw size={18} className={cargando ? "spin-icon" : ""} />
-                    </button>
+                    <div className="toolbar-actions">
+                        <button
+                            type="button"
+                            className="mesero-refresh-btn"
+                            onClick={() => {
+                                const nuevo = !sonidoActivo;
+                                setSonidoActivo(nuevo);
+                                if (nuevo) reproducirCampana("llamada");
+                            }}
+                            aria-label={sonidoActivo ? "Silenciar campana" : "Activar campana"}
+                            title={sonidoActivo ? "Alertas sonoras activas" : "Alertas silenciadas"}
+                        >
+                            {sonidoActivo ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                        </button>
+                        <button
+                            type="button"
+                            className="mesero-refresh-btn"
+                            disabled={cargando}
+                            onClick={() => cargarTodo(false)}
+                            aria-label="Actualizar salón y pedidos"
+                        >
+                            <RefreshCw size={18} className={cargando ? "spin-icon" : ""} />
+                        </button>
+                    </div>
                 </div>
 
                 <div className="mesero-stats-row">
@@ -406,6 +490,47 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
                     )}
                 </button>
             </div>
+
+            {/* Alerta prioritaria de llamadas de clientes desde sus mesas */}
+            {llamadas.length > 0 && (
+                <section className="mesero-calls-banner" aria-label="Llamadas de mesa pendientes">
+                    <div className="mesero-calls-head">
+                        <BellRing size={16} />
+                        <strong>
+                            {llamadas.length === 1
+                                ? "1 mesa está llamando al mesero"
+                                : `${llamadas.length} mesas están llamando al mesero`}
+                        </strong>
+                    </div>
+                    <div className="mesero-calls-list">
+                        {llamadas.map((ll) => {
+                            const ocupado = ocupadoId === `llamada-${ll.id}`;
+                            return (
+                                <div key={ll.id} className="mesero-call-item">
+                                    <div>
+                                        <strong>
+                                            {ll.numero_mesa || `Mesa #${ll.mesa_id}`}
+                                            {ll.cliente_nombre ? ` · ${ll.cliente_nombre}` : ""}
+                                        </strong>
+                                        <span className="mesero-call-reason">
+                                            {ll.motivo} · {tiempoTranscurrido(ll.creado_en)}
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="btn btn-deliver btn-sm"
+                                        disabled={ocupado}
+                                        onClick={() => atenderLlamada(ll)}
+                                    >
+                                        <CheckCheck size={14} />
+                                        <span>{ocupado ? "..." : "Atendido"}</span>
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            )}
 
             {feedback && (
                 <div className={`alert alert-${feedback.type}`}>
@@ -658,13 +783,14 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
                                         total: 0,
                                         listos: 0,
                                     };
+                                    const estaLlamando = mesasConLlamada.has(Number(mesa.id));
                                     return (
                                         <button
                                             key={mesa.id}
                                             type="button"
                                             className={`croquis-bay croquis-bay-${mesa.estado} ${
                                                 infoPedidos.listos > 0 ? "croquis-bay-ready" : ""
-                                            }`}
+                                            } ${estaLlamando ? "croquis-bay-calling" : ""}`}
                                             onClick={() => abrirMesaSheet(mesa)}
                                         >
                                             <div className="croquis-bay-top">
@@ -685,7 +811,12 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
                                                 {mesa.numero_mesa}
                                             </div>
 
-                                            {infoPedidos.listos > 0 ? (
+                                            {estaLlamando ? (
+                                                <div className="floor-alert-chip calling">
+                                                    <BellRing size={12} />
+                                                    <span>Llamando</span>
+                                                </div>
+                                            ) : infoPedidos.listos > 0 ? (
                                                 <div className="floor-alert-chip ready">
                                                     <BellRing size={12} />
                                                     <span>

@@ -8,6 +8,7 @@ export async function obtenerMenu() {
             p.descripcion,
             p.precio,
             p.imagen_url,
+            p.stock,
             c.nombre AS categoria,
             COALESCE(
                 JSON_AGG(
@@ -29,7 +30,7 @@ export async function obtenerMenu() {
             ON pi.ingrediente_id = i.id
         WHERE p.disponible = TRUE
             AND c.activo = TRUE
-        GROUP BY p.id, p.nombre, p.descripcion, p.precio, p.imagen_url, c.nombre
+        GROUP BY p.id, p.nombre, p.descripcion, p.precio, p.imagen_url, p.stock, c.nombre
         ORDER BY c.nombre, p.nombre
     `);
 
@@ -83,19 +84,21 @@ export interface NuevoProducto {
     descripcion?: string | null;
     precio: number;
     imagen_url?: string | null;
+    stock?: number | null;
 }
 
 export async function crearProducto(datos: NuevoProducto) {
     const resultado = await pool.query(
-        `INSERT INTO productos (categoria_id, nombre, descripcion, precio, imagen_url)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO productos (categoria_id, nombre, descripcion, precio, imagen_url, stock)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING *`,
         [
             datos.categoria_id,
             datos.nombre,
             datos.descripcion ?? null,
             datos.precio,
-            datos.imagen_url ?? null
+            datos.imagen_url ?? null,
+            datos.stock ?? null
         ]
     );
 
@@ -108,6 +111,7 @@ export interface ActualizarProducto {
     precio?: number;
     imagen_url?: string | null;
     disponible?: boolean;
+    stock?: number | null;
 }
 
 export async function obtenerProductosAdmin() {
@@ -121,6 +125,7 @@ export async function obtenerProductosAdmin() {
             p.precio,
             p.imagen_url,
             p.disponible,
+            p.stock,
             p.creado_en,
             COALESCE(
                 JSON_AGG(
@@ -140,7 +145,7 @@ export async function obtenerProductosAdmin() {
             ON p.id = pi.producto_id
         LEFT JOIN ingredientes i
             ON pi.ingrediente_id = i.id
-        GROUP BY p.id, p.categoria_id, c.nombre, p.nombre, p.descripcion, p.precio, p.imagen_url, p.disponible, p.creado_en
+        GROUP BY p.id, p.categoria_id, c.nombre, p.nombre, p.descripcion, p.precio, p.imagen_url, p.disponible, p.stock, p.creado_en
         ORDER BY p.id DESC
     `);
 
@@ -175,6 +180,10 @@ export async function actualizarProducto(id: number, datos: ActualizarProducto) 
     if (datos.disponible !== undefined) {
         sets.push(`disponible = $${idx++}`);
         valores.push(datos.disponible);
+    }
+    if (datos.stock !== undefined) {
+        sets.push(`stock = $${idx++}`);
+        valores.push(datos.stock);
     }
 
     if (sets.length === 0) {
@@ -367,7 +376,7 @@ export async function obtenerMenuCompletoIA() {
         INNER JOIN categorias c ON p.categoria_id = c.id
         LEFT JOIN producto_ingredientes pi ON p.id = pi.producto_id
         LEFT JOIN ingredientes i ON pi.ingrediente_id = i.id
-        WHERE p.disponible = TRUE AND c.activo = TRUE
+        WHERE p.disponible = TRUE AND c.activo = TRUE AND (p.stock IS NULL OR p.stock > 0)
         GROUP BY p.id, c.nombre, p.nombre, p.descripcion, p.precio, p.imagen_url
         ORDER BY c.nombre ASC, p.nombre ASC
     `);

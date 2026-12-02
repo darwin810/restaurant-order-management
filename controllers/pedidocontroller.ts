@@ -21,6 +21,8 @@ export async function postPedido(req: Request, res: Response) {
         const clienteDni = req.body?.cliente_dni;
         const sesionId = req.body?.sesion_id;
         const metodoPagoRaw = req.body?.metodo_pago;
+        const cuponCodigo =
+            typeof req.body?.cupon_codigo === "string" ? req.body.cupon_codigo.trim() : null;
 
         let metodoPago: MetodoPago = "yape";
         if (metodoPagoRaw !== undefined && metodoPagoRaw !== null && metodoPagoRaw !== "") {
@@ -155,7 +157,8 @@ export async function postPedido(req: Request, res: Response) {
             clienteNombre ?? null,
             clienteDni ?? null,
             metodoPago,
-            typeof sesionId === "string" ? sesionId.trim() : null
+            typeof sesionId === "string" ? sesionId.trim() : null,
+            cuponCodigo
         );
         return res.status(201).json(pedidoCreado);
     } catch (error: any) {

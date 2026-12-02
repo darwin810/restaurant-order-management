@@ -1,4 +1,5 @@
 import pool from "../config/db";
+import { descontarStockPedido, emitirCuponDeBoleta } from "./cuponservice";
 
 export const ESTADOS_PEDIDO_VALIDOS = [
     "pendiente",
@@ -64,7 +65,8 @@ export async function crearPedido(
     clienteNombre?: string | null,
     clienteDni?: string | null,
     metodoPago: MetodoPago = "yape",
-    sesionId?: string | null
+    sesionId?: string | null,
+    cuponCodigo?: string | null
 ): Promise<PedidoCreado> {
     const client = await pool.connect();
     try {
@@ -81,12 +83,102 @@ export async function crearPedido(
             throw new PedidoError("La mesa indicada no está activa", 400);
         }
 
+        // 1. Validar stock real y obtener precios reales de BD para cada plato
+        const cantidadesPorPlato = new Map<number, number>();
+        for (const item of items) {
+            cantidadesPorPlato.set(
+                item.plato_id,
+                (cantidadesPorPlato.get(item.plato_id) || 0) + item.cantidad
+            );
+        }
+
+        const platoIds = Array.from(cantidadesPorPlato.keys());
+        const prodRes = await client.query(
+            `SELECT id, nombre, precio, disponible, stock FROM productos WHERE id = ANY($1::int[])`,
+            [platoIds]
+        );
+        const mapaProd = new Map<number, any>();
+        for (const row of prodRes.rows) {
+            mapaProd.set(Number(row.id), row);
+        }
+
+        for (const [pid, cantPedida] of cantidadesPorPlato.entries()) {
+            const prod = mapaProd.get(pid);
+            if (!prod) {
+                throw new PedidoError(`El plato #${pid} no existe`, 400);
+            }
+            if (!prod.disponible) {
+                throw new PedidoError(`El plato "${prod.nombre}" no está disponible en este momento`, 400);
+            }
+            if (prod.stock !== null && prod.stock !== undefined) {
+                const stockDisp = Number(prod.stock);
+                if (stockDisp <= 0) {
+                    throw new PedidoError(`Lo sentimos, "${prod.nombre}" está agotado hoy.`, 400);
+                }
+                if (cantPedida > stockDisp) {
+                    throw new PedidoError(
+                        `Stock insuficiente para "${prod.nombre}" (quedan solo ${stockDisp} disponibles).`,
+                        400
+                    );
+                }
+            }
+        }
+
+        // 2. Validar y canjear cupón real en base de datos (atómico con FOR UPDATE)
+        let factorDescuento = 1;
+        let notaCuponAplicado = "";
+        const codigoCuponLimpio =
+            typeof cuponCodigo === "string" && cuponCodigo.trim()
+                ? cuponCodigo.trim().toUpperCase()
+                : "";
+
+        if (codigoCuponLimpio) {
+            const cuponRes = await client.query(
+                `
+                SELECT id, codigo, porcentaje, usos_maximos, usos_actuales, activo, expira_en
+                FROM cupones
+                WHERE UPPER(codigo) = $1
+                LIMIT 1
+                FOR UPDATE
+                `,
+                [codigoCuponLimpio]
+            );
+            if (cuponRes.rows.length === 0) {
+                throw new PedidoError("El código de cupón ingresado no existe.", 400);
+            }
+            const cupon = cuponRes.rows[0];
+            if (!cupon.activo || cupon.usos_actuales >= cupon.usos_maximos) {
+                throw new PedidoError("Este cupón ya fue utilizado o no está disponible.", 400);
+            }
+            if (cupon.expira_en && new Date(cupon.expira_en).getTime() < Date.now()) {
+                throw new PedidoError("Este cupón ha expirado.", 400);
+            }
+
+            factorDescuento = (100 - Number(cupon.porcentaje)) / 100;
+            const nuevosUsos = Number(cupon.usos_actuales) + 1;
+            const sigueActivo = nuevosUsos < Number(cupon.usos_maximos);
+
+            await client.query(
+                `
+                UPDATE cupones
+                SET usos_actuales = $1,
+                    activo = $2
+                WHERE id = $3
+                `,
+                [nuevosUsos, sigueActivo, cupon.id]
+            );
+            notaCuponAplicado = `Cupón ${cupon.codigo} aplicado (-${cupon.porcentaje}%)`;
+        }
+
         const itemsCalculados = items.map((item) => {
-            const subtotal = Math.round(item.precio_unitario * item.cantidad * 100) / 100;
+            const prod = mapaProd.get(item.plato_id);
+            const precioBase = prod ? Number(prod.precio) : item.precio_unitario;
+            const precioFinal = Math.round(precioBase * factorDescuento * 100) / 100;
+            const subtotal = Math.round(precioFinal * item.cantidad * 100) / 100;
             return {
                 plato_id: item.plato_id,
                 cantidad: item.cantidad,
-                precio_unitario: item.precio_unitario,
+                precio_unitario: precioFinal,
                 subtotal,
                 observaciones: item.observaciones ? item.observaciones.trim() || null : null,
             };
@@ -97,7 +189,9 @@ export async function crearPedido(
                 itemsCalculados.reduce((acc, item) => acc + item.subtotal, 0) * 100
             ) / 100;
 
-        const notasLimpias = typeof notas === "string" && notas.trim() ? notas.trim() : null;
+        const notaBase = typeof notas === "string" && notas.trim() ? notas.trim() : "";
+        const notasLimpias =
+            [notaBase, notaCuponAplicado].filter(Boolean).join(" | ") || null;
         const nombreLimpio =
             typeof clienteNombre === "string" && clienteNombre.trim()
                 ? clienteNombre.trim()
@@ -323,17 +417,35 @@ export async function actualizarEstadoPedido(id: number, estado: EstadoPedido) {
         );
     }
 
-    const marcarPagado = estado === "pagado" || Boolean(actualRes.rows[0].pagado);
+    const yaEstabaPagado = Boolean(actualRes.rows[0].pagado);
+    const marcarPagado = estado === "pagado" || yaEstabaPagado;
+    const recienPagado = estado === "pagado" && !yaEstabaPagado;
 
-    const result = await pool.query(
-        `
-        UPDATE pedidos
-        SET estado = $1,
-            pagado = $2
-        WHERE id = $3
-        RETURNING id, mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas, creado_en
-        `,
-        [estado, marcarPagado, id]
-    );
-    return result.rows[0] ?? null;
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+        const result = await client.query(
+            `
+            UPDATE pedidos
+            SET estado = $1,
+                pagado = $2
+            WHERE id = $3
+            RETURNING id, mesa_id, cliente_nombre, cliente_dni, metodo_pago, pagado, estado, total, notas, creado_en
+            `,
+            [estado, marcarPagado, id]
+        );
+
+        if (recienPagado) {
+            await descontarStockPedido(client, id);
+            await emitirCuponDeBoleta(client, id);
+        }
+
+        await client.query("COMMIT");
+        return result.rows[0] ?? null;
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }

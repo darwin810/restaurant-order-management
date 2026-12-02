@@ -167,7 +167,7 @@ export async function patchEstadoCategoria(req: Request, res: Response) {
 
 export async function postProducto(req: Request, res: Response) {
     try {
-        const { categoria_id, nombre, descripcion, precio, imagen_url } = req.body || {};
+        const { categoria_id, nombre, descripcion, precio, imagen_url, stock } = req.body || {};
 
         const categoriaIdNum = Number(categoria_id);
         if (!Number.isInteger(categoriaIdNum) || categoriaIdNum <= 0) {
@@ -196,12 +196,23 @@ export async function postProducto(req: Request, res: Response) {
             return;
         }
 
+        let stockNum: number | null = null;
+        if (stock !== undefined && stock !== null && stock !== "") {
+            const parsed = Number(stock);
+            if (!Number.isInteger(parsed) || parsed < 0) {
+                res.status(400).json({ mensaje: "El stock debe ser un número entero mayor o igual a 0" });
+                return;
+            }
+            stockNum = parsed;
+        }
+
         const producto = await registrarProducto({
             categoria_id: categoriaIdNum,
             nombre: nombre.trim(),
             descripcion: descripcion ? descripcion.trim() : null,
             precio: precioNum,
             imagen_url: imagen_url ? imagen_url.trim() : null,
+            stock: stockNum,
         });
 
         res.status(201).json(producto);
@@ -296,7 +307,7 @@ export async function putProducto(req: Request, res: Response) {
 export async function patchProducto(req: Request, res: Response) {
     try {
         const id = Number(req.params.id);
-        const { categoria_id, nombre, descripcion, precio, imagen_url, disponible } =
+        const { categoria_id, nombre, descripcion, precio, imagen_url, disponible, stock } =
             req.body || {};
 
         if (!Number.isInteger(id) || id <= 0) {
@@ -358,6 +369,21 @@ export async function patchProducto(req: Request, res: Response) {
                 return;
             }
             datos.disponible = disponible;
+        }
+
+        if (stock !== undefined) {
+            if (stock === null || stock === "") {
+                datos.stock = null;
+            } else {
+                const stockNum = Number(stock);
+                if (!Number.isInteger(stockNum) || stockNum < 0) {
+                    res.status(400).json({
+                        mensaje: "El stock debe ser un número entero mayor o igual a 0 o vacío (ilimitado)",
+                    });
+                    return;
+                }
+                datos.stock = stockNum;
+            }
         }
 
         const producto = await editarProducto(id, datos);

@@ -4,6 +4,9 @@ import {
     obtenerMesaPorCodigoQR,
     crearMesa,
     actualizarEstadoMesa,
+    crearLlamadaMesero,
+    listarLlamadasPendientes,
+    atenderLlamadaMesero,
 } from "../services/mesaservice";
 
 export async function getMesas(req: Request, res: Response) {
@@ -84,5 +87,53 @@ export async function patchEstadoMesa(req: Request, res: Response) {
     } catch (error) {
         console.error("Error al actualizar estado de mesa:", error);
         return res.status(500).json({ error: "Error al actualizar la mesa" });
+    }
+}
+
+export async function postLlamarMesero(req: Request, res: Response) {
+    try {
+        const mesaId = Number(req.params.id);
+        if (!Number.isInteger(mesaId) || mesaId <= 0) {
+            return res.status(400).json({ error: "ID de mesa inválido" });
+        }
+        const clienteNombre =
+            typeof req.body?.cliente_nombre === "string" ? req.body.cliente_nombre : null;
+        const motivo = typeof req.body?.motivo === "string" ? req.body.motivo : null;
+
+        const llamada = await crearLlamadaMesero(mesaId, clienteNombre, motivo);
+        return res.status(201).json(llamada);
+    } catch (error: any) {
+        if (error?.code === "23503") {
+            return res.status(404).json({ error: "La mesa indicada no existe" });
+        }
+        console.error("Error al registrar llamada al mesero:", error);
+        return res.status(500).json({ error: "Error al enviar la llamada al mesero" });
+    }
+}
+
+export async function getLlamadasMesero(req: Request, res: Response) {
+    try {
+        const llamadas = await listarLlamadasPendientes();
+        return res.status(200).json(llamadas);
+    } catch (error) {
+        console.error("Error al listar llamadas al mesero:", error);
+        return res.status(500).json({ error: "Error al obtener llamadas" });
+    }
+}
+
+export async function patchAtenderLlamada(req: Request, res: Response) {
+    try {
+        const llamadaId = Number(req.params.llamadaId);
+        if (!Number.isInteger(llamadaId) || llamadaId <= 0) {
+            return res.status(400).json({ error: "ID de llamada inválido" });
+        }
+        const atendida = await atenderLlamadaMesero(llamadaId);
+        if (!atendida) {
+            return res.status(404).json({ error: "Llamada no encontrada" });
+        }
+        return res.status(200).json(atendida);
+    } catch (error) {
+        console.error("Error al atender llamada:", error);
+        return res.status(500).json({ error: "Error al marcar la llamada como atendida" });
     }
 }

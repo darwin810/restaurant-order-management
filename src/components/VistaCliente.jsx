@@ -3,6 +3,7 @@ import {
     AlertCircle,
     ArrowRight,
     Banknote,
+    BellRing,
     Bot,
     Check,
     ClipboardList,
@@ -25,10 +26,12 @@ import {
 } from "lucide-react";
 import {
     crearPedido,
+    llamarMesero,
     obtenerMenu,
     obtenerMesaPorQR,
     obtenerMesas,
     obtenerPedidosPorMesa,
+    validarCupon,
 } from "../services/api";
 import ChatIA from "./ChatIA";
 import CategoryIcon from "./CategoryIcon";
@@ -165,10 +168,16 @@ export default function VistaCliente({ codigoQrInicial }) {
     const [modalNombreAbierto, setModalNombreAbierto] = useState(true);
     const [registroConfirmadoEnVisita, setRegistroConfirmadoEnVisita] = useState(false);
 
-    // Cupón de descuento de boleta anterior (ej. SAZON10-0009)
+    // Cupón de descuento real validado en Neon DB (ej. SAZON10-0009, BIENVENIDO15)
     const [cuponInput, setCuponInput] = useState("");
-    const [cuponAplicado, setCuponAplicado] = useState("");
+    const [cuponAplicado, setCuponAplicado] = useState(null); // { codigo, porcentaje }
+    const [validandoCupon, setValidandoCupon] = useState(false);
     const [cuponFeedback, setCuponFeedback] = useState(null);
+
+    // Botón "Llamar al mesero"
+    const [modalLlamarAbierto, setModalLlamarAbierto] = useState(false);
+    const [motivoLlamada, setMotivoLlamada] = useState("");
+    const [llamandoMesero, setLlamandoMesero] = useState(false);
 
     const [boletaPedido, setBoletaPedido] = useState(null);
     const [yapePedido, setYapePedido] = useState(null);
@@ -381,18 +390,40 @@ export default function VistaCliente({ codigoQrInicial }) {
         const platoId = Number(plato.id);
         const cant = Math.max(1, Number(cantidadAgregar) || 1);
         const notaLimpia = typeof notaInicial === "string" ? notaInicial.trim() : "";
+        const tieneLimiteStock =
+            plato.stock !== null && plato.stock !== undefined && Number.isFinite(Number(plato.stock));
+        const stockMax = tieneLimiteStock ? Number(plato.stock) : Infinity;
 
+        if (stockMax <= 0) {
+            setFeedback({
+                type: "error",
+                message: `Lo sentimos, "${plato.nombre}" se encuentra agotado hoy.`,
+            });
+            return;
+        }
+
+        let excedioStock = false;
         setCarrito((prev) => {
             const idx = prev.findIndex((item) => Number(item.plato_id) === platoId);
             if (idx >= 0) {
+                const nuevaCant = prev[idx].cantidad + cant;
+                if (nuevaCant > stockMax) {
+                    excedioStock = true;
+                    return prev;
+                }
                 const copia = [...prev];
                 copia[idx] = {
                     ...copia[idx],
-                    cantidad: copia[idx].cantidad + cant,
+                    cantidad: nuevaCant,
+                    stock: tieneLimiteStock ? stockMax : null,
                     imagen_url: plato.imagen_url ?? copia[idx].imagen_url ?? null,
                     observaciones: notaLimpia || copia[idx].observaciones || "",
                 };
                 return copia;
+            }
+            if (cant > stockMax) {
+                excedioStock = true;
+                return prev;
             }
             return [
                 ...prev,
@@ -403,11 +434,19 @@ export default function VistaCliente({ codigoQrInicial }) {
                     categoria: plato.categoria || "",
                     imagen_url: plato.imagen_url || null,
                     precio_unitario: Number(plato.precio),
+                    stock: tieneLimiteStock ? stockMax : null,
                     cantidad: cant,
                     observaciones: notaLimpia,
                 },
             ];
         });
+        if (excedioStock) {
+            setFeedback({
+                type: "error",
+                message: `Solo quedan ${stockMax} unidades disponibles de "${plato.nombre}".`,
+            });
+            return;
+        }
         setRecienteAgregadoId(platoId);
         window.setTimeout(() => {
             setRecienteAgregadoId((curr) => (curr === platoId ? null : curr));
@@ -446,7 +485,7 @@ export default function VistaCliente({ codigoQrInicial }) {
     const vaciarCarrito = () => {
         setCarrito([]);
         setNotasPedido("");
-        setCuponAplicado("");
+        setCuponAplicado(null);
         setCuponInput("");
         setCuponFeedback(null);
     };
@@ -468,8 +507,8 @@ export default function VistaCliente({ codigoQrInicial }) {
     );
 
     const descuentoCarrito = useMemo(() => {
-        if (!cuponAplicado || subtotalCarrito <= 0) return 0;
-        return Math.round(subtotalCarrito * 0.1 * 100) / 100;
+        if (!cuponAplicado?.porcentaje || subtotalCarrito <= 0) return 0;
+        return Math.round(subtotalCarrito * (cuponAplicado.porcentaje / 100) * 100) / 100;
     }, [cuponAplicado, subtotalCarrito]);
 
     const totalCarrito = useMemo(
@@ -477,32 +516,56 @@ export default function VistaCliente({ codigoQrInicial }) {
         [subtotalCarrito, descuentoCarrito]
     );
 
-    const aplicarCupon = () => {
+    const aplicarCupon = async () => {
         const codigo = cuponInput.trim().toUpperCase();
         if (!codigo) {
-            setCuponFeedback({ type: "error", message: "Ingresa el código de tu boleta." });
+            setCuponFeedback({ type: "error", message: "Ingresa el código de tu cupón." });
             return;
         }
-        if (/^(?:SAZON10(?:-\d{1,6})?|ELSAZON10)$/.test(codigo)) {
-            setCuponAplicado(codigo);
-            setCuponInput(codigo);
+        setValidandoCupon(true);
+        setCuponFeedback(null);
+        try {
+            const resp = await validarCupon(codigo);
+            setCuponAplicado({ codigo: resp.codigo, porcentaje: resp.porcentaje });
+            setCuponInput(resp.codigo);
             setCuponFeedback({
                 type: "success",
-                message: `Cupón ${codigo} aplicado: 10% de descuento en tu pedido.`,
+                message: resp.mensaje || `Cupón ${resp.codigo} aplicado (-${resp.porcentaje}%).`,
             });
-        } else {
-            setCuponAplicado("");
-            setCuponFeedback({
-                type: "error",
-                message: "Código no válido. Usa el código de tu boleta (ej. SAZON10-0001).",
-            });
+        } catch (err) {
+            setCuponAplicado(null);
+            setCuponFeedback({ type: "error", message: err.message });
+        } finally {
+            setValidandoCupon(false);
         }
     };
 
     const quitarCupon = () => {
-        setCuponAplicado("");
+        setCuponAplicado(null);
         setCuponInput("");
         setCuponFeedback(null);
+    };
+
+    const enviarLlamadaMesero = async (motivoElegido) => {
+        if (!mesa || llamandoMesero) return;
+        setLlamandoMesero(true);
+        setFeedback(null);
+        try {
+            await llamarMesero(mesa.id, {
+                cliente_nombre: clienteNombre || undefined,
+                motivo: motivoElegido || motivoLlamada.trim() || "Solicita asistencia en mesa",
+            });
+            setModalLlamarAbierto(false);
+            setMotivoLlamada("");
+            setFeedback({
+                type: "success",
+                message: `Llamada enviada desde ${mesa.numero_mesa}. Un mesero irá en un momento.`,
+            });
+        } catch (err) {
+            setFeedback({ type: "error", message: err.message });
+        } finally {
+            setLlamandoMesero(false);
+        }
     };
 
     const guardarDatosCliente = (e) => {
@@ -588,32 +651,25 @@ export default function VistaCliente({ codigoQrInicial }) {
         setMetodoEnviando(metodoPago);
         setFeedback(null);
         try {
-            const factorDescuento = cuponAplicado ? 0.9 : 1;
-            const notaBase = notasPedido.trim();
-            const notaCupon = cuponAplicado
-                ? `Cupón ${cuponAplicado} aplicado (-10%, ahorró ${formatearPrecio(descuentoCarrito)})`
-                : "";
-            const notasFinales = [notaBase, notaCupon].filter(Boolean).join(" | ");
-
             const payload = {
                 mesa_id: mesa.id,
                 cliente_nombre: clienteNombre.trim(),
                 cliente_dni: clienteDni.trim(),
                 sesion_id: sesionId,
                 metodo_pago: metodoPago,
-                notas: notasFinales || undefined,
+                cupon_codigo: cuponAplicado?.codigo || undefined,
+                notas: notasPedido.trim() || undefined,
                 items: carrito.map((item) => ({
                     plato_id: item.plato_id,
                     cantidad: item.cantidad,
-                    precio_unitario:
-                        Math.round(item.precio_unitario * factorDescuento * 100) / 100,
+                    precio_unitario: item.precio_unitario,
                     observaciones: item.observaciones?.trim() || undefined,
                 })),
             };
             const creado = await crearPedido(payload);
             setCarrito([]);
             setNotasPedido("");
-            setCuponAplicado("");
+            setCuponAplicado(null);
             setCuponInput("");
             setCuponFeedback(null);
             setMesa((prev) =>
@@ -798,9 +854,10 @@ export default function VistaCliente({ codigoQrInicial }) {
                                     <button
                                         type="button"
                                         className="btn btn-dark btn-sm"
+                                        disabled={validandoCupon}
                                         onClick={aplicarCupon}
                                     >
-                                        Aplicar
+                                        {validandoCupon ? "Validando..." : "Aplicar"}
                                     </button>
                                 )}
                             </div>
@@ -822,14 +879,17 @@ export default function VistaCliente({ codigoQrInicial }) {
                                 <span>Platos seleccionados</span>
                                 <span>{totalItemsCarrito}</span>
                             </div>
-                            {descuentoCarrito > 0 && (
+                            {descuentoCarrito > 0 && cuponAplicado && (
                                 <>
                                     <div className="cart-total-sub">
                                         <span>Subtotal</span>
                                         <span>{formatearPrecio(subtotalCarrito)}</span>
                                     </div>
                                     <div className="cart-total-sub coupon-discount-row">
-                                        <span>Descuento ({cuponAplicado} · 10%)</span>
+                                        <span>
+                                            Descuento ({cuponAplicado.codigo} ·{" "}
+                                            {cuponAplicado.porcentaje}%)
+                                        </span>
                                         <span>-{formatearPrecio(descuentoCarrito)}</span>
                                     </div>
                                 </>
@@ -998,6 +1058,14 @@ export default function VistaCliente({ codigoQrInicial }) {
                                     <Users size={12} />
                                     <span>{mesa.capacidad} pers.</span>
                                 </span>
+                                <button
+                                    type="button"
+                                    className="meta-chip meta-chip-call"
+                                    onClick={() => setModalLlamarAbierto(true)}
+                                >
+                                    <BellRing size={12} />
+                                    <span>Llamar mesero</span>
+                                </button>
                             </div>
                         </div>
                     ) : (
@@ -1120,9 +1188,18 @@ export default function VistaCliente({ codigoQrInicial }) {
                                     const platoId = Number(plato.id);
                                     const enCarrito = cantidadesEnCarrito.get(platoId) || 0;
                                     const recienAgregado = recienteAgregadoId === platoId;
+                                    const tieneStock =
+                                        plato.stock !== null && plato.stock !== undefined;
+                                    const stockRestante = tieneStock ? Number(plato.stock) : null;
+                                    const agotado = tieneStock && stockRestante <= 0;
 
                                     return (
-                                        <article key={plato.id} className="product-card-v2">
+                                        <article
+                                            key={plato.id}
+                                            className={`product-card-v2 ${
+                                                agotado ? "product-agotado" : ""
+                                            }`}
+                                        >
                                             <div className="product-media-v2">
                                                 <DishImage
                                                     src={plato.imagen_url}
@@ -1130,11 +1207,19 @@ export default function VistaCliente({ codigoQrInicial }) {
                                                     categoria={plato.categoria}
                                                     className="product-img-v2"
                                                 />
-                                                {enCarrito > 0 && (
+                                                {agotado ? (
+                                                    <span className="product-qty-badge product-badge-agotado">
+                                                        Agotado
+                                                    </span>
+                                                ) : enCarrito > 0 ? (
                                                     <span className="product-qty-badge">
                                                         {enCarrito} en carrito
                                                     </span>
-                                                )}
+                                                ) : tieneStock && stockRestante <= 5 ? (
+                                                    <span className="product-qty-badge product-badge-low">
+                                                        Quedan {stockRestante}
+                                                    </span>
+                                                ) : null}
                                             </div>
 
                                             <div className="product-body-v2">
@@ -1159,10 +1244,12 @@ export default function VistaCliente({ codigoQrInicial }) {
                                                     className={`btn btn-amber product-order-btn ${
                                                         recienAgregado ? "btn-added" : ""
                                                     }`}
-                                                    disabled={!mesa}
+                                                    disabled={!mesa || agotado}
                                                     onClick={() => agregarAlCarrito(plato)}
                                                 >
-                                                    {recienAgregado ? (
+                                                    {agotado ? (
+                                                        <span>Agotado</span>
+                                                    ) : recienAgregado ? (
                                                         <>
                                                             <Check size={15} strokeWidth={2.5} />
                                                             <span>Agregado</span>
@@ -1767,6 +1854,84 @@ export default function VistaCliente({ codigoQrInicial }) {
                 permitirImprimir={false}
                 onCerrar={() => setBoletaPedido(null)}
             />
+
+            {/* Modal rápido "Llamar al Mesero" */}
+            {mesa && modalLlamarAbierto && (
+                <div
+                    className="welcome-backdrop"
+                    onClick={() => setModalLlamarAbierto(false)}
+                >
+                    <div
+                        className="admin-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Llamar al mesero"
+                    >
+                        <div className="admin-modal-header">
+                            <div>
+                                <h3>Llamar al mesero</h3>
+                                <p className="mesa-meta">
+                                    {mesa.numero_mesa} · Selecciona en qué te podemos ayudar
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setModalLlamarAbierto(false)}
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+
+                        <div className="admin-modal-body">
+                            <div className="llamar-quick-grid">
+                                {[
+                                    "Necesito cubiertos o servilletas",
+                                    "Consulta sobre mi pedido",
+                                    "Solicitar cremas o ají extra",
+                                    "Necesito asistencia en mesa",
+                                ].map((opcion) => (
+                                    <button
+                                        key={opcion}
+                                        type="button"
+                                        className="btn btn-secondary btn-sm btn-full"
+                                        disabled={llamandoMesero}
+                                        onClick={() => enviarLlamadaMesero(opcion)}
+                                    >
+                                        <BellRing size={14} />
+                                        <span>{opcion}</span>
+                                    </button>
+                                ))}
+                            </div>
+
+                            <form
+                                className="inline-form"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    enviarLlamadaMesero(motivoLlamada);
+                                }}
+                            >
+                                <input
+                                    className="input"
+                                    type="text"
+                                    maxLength={160}
+                                    placeholder="Otro motivo (opcional)..."
+                                    value={motivoLlamada}
+                                    onChange={(e) => setMotivoLlamada(e.target.value)}
+                                />
+                                <button
+                                    type="submit"
+                                    className="btn btn-amber btn-sm"
+                                    disabled={llamandoMesero}
+                                >
+                                    <span>{llamandoMesero ? "Enviando..." : "Llamar"}</span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

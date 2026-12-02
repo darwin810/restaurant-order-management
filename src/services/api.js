@@ -191,6 +191,68 @@ export async function actualizarEstadoMesa(id, estado) {
     return parseResponse(res);
 }
 
+// Llamadas al mesero
+export async function llamarMesero(mesaId, payload = {}) {
+    const res = await fetch(`${API_BASE}/mesas/${mesaId}/llamar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
+export async function obtenerLlamadasMesero() {
+    const res = await fetch(`${API_BASE}/mesas/llamadas`);
+    return parseResponse(res);
+}
+
+export async function atenderLlamadaMesero(llamadaId) {
+    const res = await fetch(`${API_BASE}/mesas/llamadas/${llamadaId}/atender`, {
+        method: "PATCH",
+    });
+    return parseResponse(res);
+}
+
+// Cupones de descuento reales en BD
+export async function obtenerCupones() {
+    const res = await fetch(`${API_BASE}/cupones`);
+    return parseResponse(res);
+}
+
+export async function crearCupon(payload) {
+    const res = await fetch(`${API_BASE}/cupones`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
+export async function validarCupon(codigo) {
+    const res = await fetch(`${API_BASE}/cupones/validar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codigo }),
+    });
+    return parseResponse(res);
+}
+
+export async function actualizarCupon(id, payload) {
+    const res = await fetch(`${API_BASE}/cupones/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    return parseResponse(res);
+}
+
+export async function eliminarCupon(id) {
+    const res = await fetch(`${API_BASE}/cupones/${id}`, {
+        method: "DELETE",
+    });
+    return parseResponse(res);
+}
+
 // Pedidos
 export async function crearPedido(payload) {
     const res = await fetch(`${API_BASE}/pedidos`, {

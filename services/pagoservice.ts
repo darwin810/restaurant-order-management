@@ -1,9 +1,7 @@
 import pool from "../config/db";
+import { descontarStockPedido, emitirCuponDeBoleta } from "./cuponservice";
 
-/**
- * Extrae un monto numérico (ej. 0.10, 1.00, 24.50, 1250.00) desde
- * una notificación de Yape (Android / MacroDroid) o un valor numérico directo.
- */
+
 export function extraerMontoYape(textoNotificacion?: unknown, montoDirecto?: unknown): number | null {
     if (montoDirecto !== undefined && montoDirecto !== null && montoDirecto !== "") {
         const normalizado =
@@ -95,6 +93,9 @@ export async function confirmarPagoYapePorMonto(monto: number) {
             `,
             [pedidoEncontrado.id]
         );
+
+        await descontarStockPedido(client, pedidoEncontrado.id);
+        await emitirCuponDeBoleta(client, pedidoEncontrado.id);
 
         await client.query("COMMIT");
         return updateRes.rows[0];

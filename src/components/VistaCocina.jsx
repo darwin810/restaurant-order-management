@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Banknote, CheckCircle2, Flame, RefreshCw, Smartphone } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Banknote, CheckCircle2, Flame, RefreshCw, Smartphone, Volume2, VolumeX } from "lucide-react";
 import {
     actualizarEstadoPedido,
     obtenerMenu,
     obtenerPedidos,
 } from "../services/api";
+import { reproducirCampana } from "../utils/sonido";
 
 const ESTADOS_VISIBLES_COCINA = new Set(["pagado", "en_preparacion", "listo", "entregado"]);
 
@@ -43,9 +44,11 @@ export default function VistaCocina() {
     const [pedidos, setPedidos] = useState([]);
     const [menu, setMenu] = useState([]);
     const [cargando, setCargando] = useState(true);
-    const [autoSync, setAutoSync] = useState(true);
+    const [autoSync] = useState(true);
+    const [sonidoActivo, setSonidoActivo] = useState(true);
     const [actualizandoId, setActualizandoId] = useState(null);
     const [feedback, setFeedback] = useState(null);
+    const idsVistosRef = useRef(null);
 
     const mapaPlatos = useMemo(() => {
         const mapa = new Map();
@@ -60,15 +63,28 @@ export default function VistaCocina() {
         try {
             const lista = await obtenerPedidos();
             // Cocina recibe SOLO pedidos ya pagados (Yape automático o Efectivo confirmado en Caja)
-            setPedidos(
-                lista.filter(
-                    (p) =>
-                        p.estado !== "pendiente" &&
-                        p.estado !== "pendiente_caja" &&
-                        p.estado !== "cancelado" &&
-                        (Boolean(p.pagado) || ESTADOS_VISIBLES_COCINA.has(p.estado))
-                )
+            const filtrados = lista.filter(
+                (p) =>
+                    p.estado !== "pendiente" &&
+                    p.estado !== "pendiente_caja" &&
+                    p.estado !== "cancelado" &&
+                    (Boolean(p.pagado) || ESTADOS_VISIBLES_COCINA.has(p.estado))
             );
+            setPedidos(filtrados);
+
+            const activosCocina = filtrados
+                .filter((p) => p.estado === "pagado" || p.estado === "en_preparacion")
+                .map((p) => Number(p.id));
+
+            if (idsVistosRef.current === null) {
+                idsVistosRef.current = new Set(activosCocina);
+            } else {
+                const hayNuevo = activosCocina.some((id) => !idsVistosRef.current.has(id));
+                if (hayNuevo && sonidoActivo) {
+                    reproducirCampana("pedido");
+                }
+                for (const id of activosCocina) idsVistosRef.current.add(id);
+            }
         } catch (err) {
             if (!silencioso) {
                 setFeedback({ type: "error", message: err.message });
@@ -76,7 +92,7 @@ export default function VistaCocina() {
         } finally {
             if (!silencioso) setCargando(false);
         }
-    }, []);
+    }, [sonidoActivo]);
 
     useEffect(() => {
         obtenerMenu().then(setMenu).catch(() => {});
@@ -128,6 +144,19 @@ export default function VistaCocina() {
                         </p>
                     </div>
                     <div className="toolbar-actions">
+                        <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                                const nuevo = !sonidoActivo;
+                                setSonidoActivo(nuevo);
+                                if (nuevo) reproducirCampana("pedido");
+                            }}
+                            title={sonidoActivo ? "Silenciar alertas sonoras" : "Activar alertas sonoras"}
+                        >
+                            {sonidoActivo ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                            <span>{sonidoActivo ? "Sonido activo" : "Silenciado"}</span>
+                        </button>
                         <button
                             type="button"
                             className="btn btn-secondary btn-sm"
