@@ -37,9 +37,9 @@ export async function getMesaPorQR(req: Request, res: Response) {
 
 export async function postMesa(req: Request, res: Response) {
     try {
-        const numero_mesa = String(req.body.numero_mesa || "").trim();
-        const codigo_qr = String(req.body.codigo_qr || "").trim();
-        const capacidad = Number(req.body.capacidad) || 4;
+        const numero_mesa = String(req.body?.numero_mesa || "").trim();
+        const codigo_qr = String(req.body?.codigo_qr || "").trim();
+        const capacidad = Number(req.body?.capacidad) || 4;
 
         if (!numero_mesa || !codigo_qr) {
             return res.status(400).json({
@@ -49,7 +49,12 @@ export async function postMesa(req: Request, res: Response) {
 
         const nuevaMesa = await crearMesa(numero_mesa, codigo_qr, capacidad);
         return res.status(201).json(nuevaMesa);
-    } catch (error) {
+    } catch (error: any) {
+        if (error?.code === "23505") {
+            return res.status(409).json({
+                error: "Ya existe una mesa con ese numero_mesa o codigo_qr",
+            });
+        }
         console.error("Error al crear mesa:", error);
         return res.status(500).json({ error: "Error al crear la mesa" });
     }
@@ -58,7 +63,7 @@ export async function postMesa(req: Request, res: Response) {
 export async function patchEstadoMesa(req: Request, res: Response) {
     try {
         const id = Number(req.params.id);
-        const estado = String(req.body.estado || "").trim() as "libre" | "ocupada" | "reservada";
+        const estado = String(req.body?.estado || "").trim() as "libre" | "ocupada" | "reservada";
         const estadosValidos = ["libre", "ocupada", "reservada"];
 
         if (!Number.isInteger(id) || id <= 0) {
