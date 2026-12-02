@@ -130,13 +130,6 @@ export default function VistaCocina() {
                     <div className="toolbar-actions">
                         <button
                             type="button"
-                            className={`pill ${autoSync ? "active" : ""}`}
-                            onClick={() => setAutoSync((v) => !v)}
-                        >
-                            {autoSync ? "En vivo · 5s" : "Auto-sync pausado"}
-                        </button>
-                        <button
-                            type="button"
                             className="btn btn-secondary btn-sm"
                             disabled={cargando}
                             onClick={() => cargarPedidos(false)}

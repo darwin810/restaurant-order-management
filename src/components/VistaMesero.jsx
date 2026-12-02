@@ -324,15 +324,6 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
             <section className="mesero-hero">
                 <div className="mesero-hero-top">
                     <div>
-                        <button
-                            type="button"
-                            className={`live-pill ${autoSync ? "active" : ""}`}
-                            onClick={() => setAutoSync((v) => !v)}
-                            title="Activar/desactivar actualización automática cada 8s"
-                        >
-                            <span className="live-dot" />
-                            <span>{autoSync ? "Salón en vivo · 8s" : "Auto-sync pausado"}</span>
-                        </button>
                         <h2 className="mesero-hero-title">Control de Salón</h2>
                     </div>
 
