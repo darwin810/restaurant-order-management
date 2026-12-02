@@ -52,8 +52,137 @@ function tiempoTranscurrido(fechaIso) {
     return `Hace ${hrs} h`;
 }
 
+function MesaCroquisSVG({ mesa, infoPedidos }) {
+    const sillas = Math.max(2, Math.min(10, Number(mesa.capacidad) || 4));
+    const radioMesa = sillas >= 8 ? 33 : sillas >= 6 ? 30 : 27;
+    const radioSilla = radioMesa + 12;
+
+    const colores =
+        mesa.estado === "ocupada"
+            ? {
+                  mesaFill: "#fee2e2",
+                  mesaStroke: "#991b1b",
+                  sillaFill: "#fecaca",
+                  sillaStroke: "#991b1b",
+                  texto: "#7f1d1d",
+              }
+            : mesa.estado === "reservada"
+            ? {
+                  mesaFill: "#fef3c7",
+                  mesaStroke: "#b45309",
+                  sillaFill: "#fde68a",
+                  sillaStroke: "#b45309",
+                  texto: "#78350f",
+              }
+            : {
+                  mesaFill: "#f0fdf4",
+                  mesaStroke: "#166534",
+                  sillaFill: "#dcfce7",
+                  sillaStroke: "#166534",
+                  texto: "#14532d",
+              };
+
+    const indicesSillas = Array.from({ length: sillas }, (_, i) => i);
+    const etiquetaCorta = `M${mesa.id}`;
+
+    return (
+        <svg
+            viewBox="0 0 140 140"
+            className="croquis-table-svg"
+            aria-hidden="true"
+        >
+            {/* Sillas distribuidas radialmente alrededor de la mesa (estilo plano arquitectónico) */}
+            {indicesSillas.map((idx) => {
+                const angulo = (idx * 360) / sillas - 90;
+                return (
+                    <g
+                        key={idx}
+                        transform={`rotate(${angulo} 70 70) translate(70 ${70 - radioSilla})`}
+                    >
+                        {/* Respaldo curvo exterior */}
+                        <rect
+                            x="-9"
+                            y="-9"
+                            width="18"
+                            height="4.5"
+                            rx="2"
+                            fill={colores.sillaStroke}
+                        />
+                        {/* Asiento de la silla */}
+                        <rect
+                            x="-8"
+                            y="-4.5"
+                            width="16"
+                            height="10.5"
+                            rx="2"
+                            fill={colores.sillaFill}
+                            stroke={colores.sillaStroke}
+                            strokeWidth="1.8"
+                        />
+                    </g>
+                );
+            })}
+
+            {/* Anillo exterior de alerta si tiene pedido LISTO */}
+            {infoPedidos?.listos > 0 && (
+                <circle
+                    cx="70"
+                    cy="70"
+                    r={radioMesa + 5}
+                    fill="none"
+                    stroke="#16a34a"
+                    strokeWidth="2.5"
+                    strokeDasharray="5 3"
+                />
+            )}
+
+            {/* Tablero circular de la mesa */}
+            <circle
+                cx="70"
+                cy="70"
+                r={radioMesa}
+                fill={colores.mesaFill}
+                stroke={colores.mesaStroke}
+                strokeWidth="2.4"
+            />
+            <circle
+                cx="70"
+                cy="70"
+                r={radioMesa - 4}
+                fill="none"
+                stroke={colores.mesaStroke}
+                strokeWidth="0.9"
+                strokeOpacity="0.35"
+            />
+
+            {/* Número y capacidad al centro */}
+            <text
+                x="70"
+                y="68"
+                textAnchor="middle"
+                fontSize="13.5"
+                fontWeight="800"
+                fill={colores.texto}
+            >
+                {etiquetaCorta}
+            </text>
+            <text
+                x="70"
+                y="81"
+                textAnchor="middle"
+                fontSize="9"
+                fontWeight="700"
+                fill={colores.texto}
+                opacity="0.82"
+            >
+                {sillas} sillas
+            </text>
+        </svg>
+    );
+}
+
 export default function VistaMesero({ onAbrirMesaCliente }) {
-    const [tabMovil, setTabMovil] = useState("entregas");
+    const [tabMovil, setTabMovil] = useState("mesas");
     const [mesas, setMesas] = useState([]);
     const [pedidos, setPedidos] = useState([]);
     const [menu, setMenu] = useState([]);
@@ -262,6 +391,17 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
                 <button
                     type="button"
                     role="tab"
+                    aria-selected={tabMovil === "mesas"}
+                    className={`mesero-seg-btn ${tabMovil === "mesas" ? "active" : ""}`}
+                    onClick={() => setTabMovil("mesas")}
+                >
+                    <Utensils size={16} />
+                    <span>Croquis Salón</span>
+                    <span className="seg-badge">{mesas.length}</span>
+                </button>
+                <button
+                    type="button"
+                    role="tab"
                     aria-selected={tabMovil === "entregas"}
                     className={`mesero-seg-btn ${tabMovil === "entregas" ? "active" : ""}`}
                     onClick={() => setTabMovil("entregas")}
@@ -273,17 +413,6 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
                             {pedidosListos.length}
                         </span>
                     )}
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tabMovil === "mesas"}
-                    className={`mesero-seg-btn ${tabMovil === "mesas" ? "active" : ""}`}
-                    onClick={() => setTabMovil("mesas")}
-                >
-                    <Utensils size={16} />
-                    <span>Mesas</span>
-                    <span className="seg-badge">{mesas.length}</span>
                 </button>
             </div>
 
@@ -498,72 +627,102 @@ export default function VistaMesero({ onAbrirMesaCliente }) {
                     )}
                 </section>
 
-                {/* Columna 2: Mapa táctil de mesas (2x2 en teléfono) */}
+                {/* Columna 2 (izquierda en escritorio): Plano Croquis Arquitectónico del Salón */}
                 <section
-                    className={`mesero-col ${
+                    className={`mesero-col mesero-col-croquis ${
                         tabMovil === "mesas" ? "mesero-col-active" : "mesero-col-hidden-mobile"
                     }`}
                 >
-                    <div className="mesero-section-label">
-                        <span>MAPA DE MESAS · TOCA UNA MESA ({mesas.length})</span>
+                    <div className="croquis-head-row">
+                        <div className="mesero-section-label" style={{ marginBottom: 0 }}>
+                            <span>CROQUIS DEL SALÓN · TOCA UNA MESA ({mesas.length})</span>
+                        </div>
+                        <div className="croquis-legend">
+                            <span className="legend-dot-item">
+                                <i className="ldot ldot-libre" /> Libre
+                            </span>
+                            <span className="legend-dot-item">
+                                <i className="ldot ldot-ocupada" /> Ocupada
+                            </span>
+                            <span className="legend-dot-item">
+                                <i className="ldot ldot-reservada" /> Reservada
+                            </span>
+                        </div>
                     </div>
 
                     {cargando && mesas.length === 0 ? (
-                        <div className="card empty-state">Cargando mesas...</div>
+                        <div className="card empty-state">Cargando plano del salón...</div>
                     ) : mesas.length === 0 ? (
                         <div className="card empty-state">No hay mesas registradas.</div>
                     ) : (
-                        <div className="floor-map-grid">
-                            {mesas.map((mesa) => {
-                                const infoPedidos = conteoPedidosPorMesa.get(mesa.id) || {
-                                    total: 0,
-                                    listos: 0,
-                                };
-                                return (
-                                    <button
-                                        key={mesa.id}
-                                        type="button"
-                                        className={`floor-tile floor-${mesa.estado} ${
-                                            infoPedidos.listos > 0 ? "floor-has-ready" : ""
-                                        }`}
-                                        onClick={() => abrirMesaSheet(mesa)}
-                                    >
-                                        <div className="floor-tile-head">
-                                            <span className="floor-mesa-num">M{mesa.id}</span>
-                                            <span className={`badge badge-${mesa.estado}`}>
-                                                {mesa.estado}
-                                            </span>
-                                        </div>
+                        <div className="croquis-blueprint">
+                            <div className="croquis-zone-bar croquis-zone-top">
+                                <ChefHat size={14} />
+                                <span>ZONA COCINA · PASE DE PLATOS</span>
+                            </div>
 
-                                        <div className="floor-tile-title">{mesa.numero_mesa}</div>
-
-                                        <div className="floor-tile-meta">
-                                            <Users size={13} />
-                                            <span>{mesa.capacidad} pers.</span>
-                                        </div>
-
-                                        {infoPedidos.listos > 0 ? (
-                                            <div className="floor-alert-chip ready">
-                                                <BellRing size={12} />
-                                                <span>
-                                                    {infoPedidos.listos}{" "}
-                                                    {infoPedidos.listos === 1 ? "listo" : "listos"}
+                            <div className="croquis-floor-grid">
+                                {mesas.map((mesa, idx) => {
+                                    const infoPedidos = conteoPedidosPorMesa.get(mesa.id) || {
+                                        total: 0,
+                                        listos: 0,
+                                    };
+                                    return (
+                                        <button
+                                            key={mesa.id}
+                                            type="button"
+                                            className={`croquis-bay croquis-bay-${mesa.estado} ${
+                                                infoPedidos.listos > 0 ? "croquis-bay-ready" : ""
+                                            }`}
+                                            onClick={() => abrirMesaSheet(mesa)}
+                                        >
+                                            <div className="croquis-bay-top">
+                                                <span className="croquis-bay-zone">
+                                                    {idx % 2 === 0 ? "SALÓN A" : "SALÓN B"}
+                                                </span>
+                                                <span className={`badge badge-${mesa.estado}`}>
+                                                    {mesa.estado}
                                                 </span>
                                             </div>
-                                        ) : infoPedidos.total > 0 ? (
-                                            <div className="floor-alert-chip cooking">
-                                                <ChefHat size={12} />
-                                                <span>{infoPedidos.total} en cocina</span>
+
+                                            <MesaCroquisSVG
+                                                mesa={mesa}
+                                                infoPedidos={infoPedidos}
+                                            />
+
+                                            <div className="croquis-bay-name">
+                                                {mesa.numero_mesa}
                                             </div>
-                                        ) : (
-                                            <div className="floor-alert-chip idle">
-                                                <QrCode size={12} />
-                                                <span>{mesa.codigo_qr}</span>
-                                            </div>
-                                        )}
-                                    </button>
-                                );
-                            })}
+
+                                            {infoPedidos.listos > 0 ? (
+                                                <div className="floor-alert-chip ready">
+                                                    <BellRing size={12} />
+                                                    <span>
+                                                        {infoPedidos.listos}{" "}
+                                                        {infoPedidos.listos === 1
+                                                            ? "listo"
+                                                            : "listos"}
+                                                    </span>
+                                                </div>
+                                            ) : infoPedidos.total > 0 ? (
+                                                <div className="floor-alert-chip cooking">
+                                                    <ChefHat size={12} />
+                                                    <span>{infoPedidos.total} en cocina</span>
+                                                </div>
+                                            ) : (
+                                                <div className="croquis-bay-sub">
+                                                    Capacidad: {mesa.capacidad} pers. ·{" "}
+                                                    {mesa.codigo_qr}
+                                                </div>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="croquis-zone-bar croquis-zone-bottom">
+                                <span>ENTRADA PRINCIPAL · CAJA 1ER PISO</span>
+                            </div>
                         </div>
                     )}
                 </section>
