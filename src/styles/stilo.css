@@ -5993,6 +5993,197 @@ h3,
     }
 }
 
+/* ==========================================================================
+   TARJETA QR TIPO PARANTE DE MESA (EL SAZÓN)
+   ========================================================================== */
+.qr-mesa-card-v2 {
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.qr-tent-frame {
+    border: 1px solid #1C1917;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #FFFFFF;
+}
+
+.qr-tent-header {
+    background: #1C1917;
+    color: #FFFFFF;
+    padding: 0.6rem 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.qr-tent-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.qr-tent-logo {
+    width: 34px;
+    height: 28px;
+    object-fit: contain;
+    background: #FFFFFF;
+    border-radius: 4px;
+    padding: 2px;
+    flex-shrink: 0;
+}
+
+.qr-tent-brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+}
+
+.qr-tent-brand-text strong {
+    font-family: "Fraunces", Georgia, serif;
+    font-size: 0.96rem;
+    color: #FFFFFF;
+}
+
+.qr-tent-brand-text span {
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: #D6D3D1;
+    margin-top: 2px;
+}
+
+.qr-tent-mesa-band {
+    background: #9A3412;
+    color: #FFFFFF;
+    padding: 0.42rem 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.qr-tent-mesa-title {
+    font-size: 0.88rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.qr-tent-mesa-cap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #FDECE0;
+    font-variant-numeric: tabular-nums;
+}
+
+.qr-tent-stage {
+    padding: 0.95rem 0.75rem 0.8rem;
+    background: #FAF8F5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    text-align: center;
+}
+
+.qr-viewfinder {
+    position: relative;
+    padding: 10px;
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.vf-corner {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: #9A3412;
+    border-style: solid;
+    pointer-events: none;
+}
+
+.vf-tl {
+    top: -1px;
+    left: -1px;
+    border-width: 3px 0 0 3px;
+    border-top-left-radius: 6px;
+}
+
+.vf-tr {
+    top: -1px;
+    right: -1px;
+    border-width: 3px 3px 0 0;
+    border-top-right-radius: 6px;
+}
+
+.vf-bl {
+    bottom: -1px;
+    left: -1px;
+    border-width: 0 0 3px 3px;
+    border-bottom-left-radius: 6px;
+}
+
+.vf-br {
+    bottom: -1px;
+    right: -1px;
+    border-width: 0 3px 3px 0;
+    border-bottom-right-radius: 6px;
+}
+
+.qr-code-wrap {
+    position: relative;
+    display: inline-block;
+}
+
+.qr-tent-img {
+    width: 164px;
+    height: 164px;
+    display: block;
+}
+
+.qr-center-logo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 38px;
+    height: 30px;
+    object-fit: contain;
+    background: #FFFFFF;
+    border: 1.5px solid #1C1917;
+    border-radius: 5px;
+    padding: 2px;
+}
+
+.qr-tent-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.qr-tent-code {
+    font-family: "Courier New", Courier, monospace;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #9A3412;
+    letter-spacing: 0.04em;
+}
+
 /* Reglas de impresión térmica 80mm (conservadas íntegras) */
 @media print {
     @page {
