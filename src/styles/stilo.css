@@ -3820,87 +3820,83 @@ textarea {
     background: var(--brand-red);
 }
 
-/* Impresión automática de Boleta tipo Ticket Térmico 80mm */
-@media print {
-    @page {
-        size: 80mm auto;
-        margin: 4mm;
-    }
+/* Vista previa de Ticket Térmico (80mm / 58mm) */
+.boleta-paper-bar {
+    padding: 0.6rem 1.1rem;
+    background: var(--bg-soft);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
 
-    body {
-        background: #fff !important;
-        color: #000 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
+.boleta-paper-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-muted);
+}
 
-    .topbar,
-    .app-footer,
-    .no-print,
-    .ia-fab,
-    .mobile-cart-bar-wrap,
-    .cliente-bottom-nav {
-        display: none !important;
-    }
+.boleta-paper-pills {
+    display: flex;
+    gap: 0.35rem;
+}
 
-    .main-content>*:not(.boleta-print-backdrop),
-    body * {
-        visibility: hidden;
-    }
+.boleta-paper-pills .pill {
+    padding: 0.25rem 0.7rem;
+    font-size: 0.78rem;
+}
 
-    .boleta-print-root,
-    .boleta-print-root * {
-        visibility: visible !important;
-    }
+.boleta-ticket-preview-wrap {
+    background: #eef1f5;
+    padding: 1rem;
+    align-items: center;
+}
 
-    .boleta-print-backdrop {
-        position: static !important;
-        background: transparent !important;
-        padding: 0 !important;
-        display: block !important;
-    }
+.boleta-ticket-paper {
+    width: 100%;
+    max-width: 310px;
+    margin: 0 auto;
+    background: #ffffff;
+    color: #000000;
+    border: 1px solid #d5dbe3;
+    border-radius: 6px;
+    padding: 1rem 0.9rem;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+    font-family: "Courier New", Courier, monospace;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
 
-    .boleta-print-root {
-        position: fixed !important;
-        inset: 0 auto auto 0 !important;
-        width: 76mm !important;
-        max-width: 76mm !important;
-        max-height: none !important;
-        overflow: visible !important;
-        box-shadow: none !important;
-        border: none !important;
-        border-radius: 0 !important;
-        background: #fff !important;
-        font-family: "Courier New", monospace !important;
-        color: #000 !important;
-    }
+.boleta-ticket-paper.ticket-58 {
+    max-width: 245px;
+    font-size: 0.8rem;
+}
 
-    .boleta-body {
-        padding: 4mm 2mm !important;
-        gap: 6px !important;
-    }
+.boleta-serie {
+    font-weight: 800;
+    color: #000 !important;
+    font-size: 0.88rem !important;
+}
 
-    .boleta-meta-grid {
-        background: transparent !important;
-        border: none !important;
-        border-top: 1px dashed #000 !important;
-        border-bottom: 1px dashed #000 !important;
-        border-radius: 0 !important;
-        padding: 6px 0 !important;
-        font-size: 11px !important;
-    }
+.boleta-meta-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+    font-size: 0.8rem;
+}
 
-    .boleta-items-head,
-    .boleta-items-row,
-    .boleta-total-line {
-        font-size: 11px !important;
-        color: #000 !important;
-    }
+.boleta-kv {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
 
-    .boleta-grand-total {
-        font-size: 13px !important;
-        border-top: 1px dashed #000 !important;
-    }
+.boleta-kv strong {
+    text-align: right;
+    word-break: break-word;
 }
 
 /* Very narrow phones (< 360px) fall back to 1 column cleanly */
