@@ -225,6 +225,15 @@ export default function BoletaModal({
                     ? `<div class="promo-applied">${escaparHtml(pedido.notas)}</div>`
                     : "";
 
+            const pagoEf = pedido._pagoEfectivo;
+            const pagoEfectivoHtml =
+                pagoEf && typeof pagoEf.recibido === "number"
+                    ? `
+                        <div class="tot-row"><span>RECIBIDO:</span><span>S/ ${Number(pagoEf.recibido).toFixed(2)}</span></div>
+                        <div class="tot-row"><span>VUELTO:</span><span>S/ ${Number(pagoEf.vuelto || 0).toFixed(2)}</span></div>
+                    `
+                    : "";
+
             const qrHtml = qrImgOverride
                 ? `<img src="${qrImgOverride}" alt="QR Boleta" class="qr-img" />`
                 : "";
@@ -468,6 +477,7 @@ export default function BoletaModal({
     <div class="tot-row"><span>I.G.V. (18%):</span><span>S/ ${igv.toFixed(2)}</span></div>
     <div class="tot-row"><span>MÉTODO PAGO:</span><span>${escaparHtml(metodoLabel)}</span></div>
     <div class="tot-row grand"><span>IMPORTE TOTAL:</span><span>S/ ${total.toFixed(2)}</span></div>
+    ${pagoEfectivoHtml}
     <div class="son-line">${escaparHtml(letrasSoles)}</div>
     ${notaCuponHtml}
 
@@ -717,6 +727,23 @@ export default function BoletaModal({
                                 <span>IMPORTE TOTAL:</span>
                                 <span>{formatearPrecio(total)}</span>
                             </div>
+                            {pedido._pagoEfectivo &&
+                                typeof pedido._pagoEfectivo.recibido === "number" && (
+                                    <>
+                                        <div className="boleta-total-line">
+                                            <span>RECIBIDO:</span>
+                                            <span>
+                                                {formatearPrecio(pedido._pagoEfectivo.recibido)}
+                                            </span>
+                                        </div>
+                                        <div className="boleta-total-line">
+                                            <span>VUELTO:</span>
+                                            <strong>
+                                                {formatearPrecio(pedido._pagoEfectivo.vuelto || 0)}
+                                            </strong>
+                                        </div>
+                                    </>
+                                )}
                             <div className="boleta-son-line">{letrasSoles}</div>
                             {tieneNotaCupon && (
                                 <div className="boleta-promo-applied">{pedido.notas}</div>

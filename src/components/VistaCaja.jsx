@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Banknote,
+    Calculator,
     CheckCircle2,
     IdCard,
     ReceiptText,
     RefreshCw,
+    RotateCcw,
+    Search,
     Smartphone,
     User,
+    X,
 } from "lucide-react";
 import {
     actualizarEstadoPedido,
@@ -35,6 +39,17 @@ const ESTADO_LABELS = {
     cancelado: "Cancelado",
 };
 
+const DENOMINACIONES_PERU = [
+    { valor: 100, centimos: 10000, tipo: "billete", label: "S/ 100", img: "/dinero/billete-100.png" },
+    { valor: 50, centimos: 5000, tipo: "billete", label: "S/ 50", img: "/dinero/billete-50.png" },
+    { valor: 20, centimos: 2000, tipo: "billete", label: "S/ 20", img: "/dinero/billete-20.png" },
+    { valor: 10, centimos: 1000, tipo: "billete", label: "S/ 10", img: "/dinero/billete-10.png" },
+    { valor: 5, centimos: 500, tipo: "moneda", label: "S/ 5", img: "/dinero/moneda-5.jpg" },
+    { valor: 1, centimos: 100, tipo: "moneda", label: "S/ 1", img: "/dinero/moneda-1.png" },
+    { valor: 0.5, centimos: 50, tipo: "moneda", label: "S/ 0.50", img: "/dinero/moneda-050.png" },
+    { valor: 0.1, centimos: 10, tipo: "moneda", label: "S/ 0.10", img: "/dinero/moneda-010.jpg" },
+];
+
 function formatearPrecio(valor) {
     return `S/ ${(Number(valor) || 0).toFixed(2)}`;
 }
@@ -46,8 +61,32 @@ function formatearHora(fechaIso) {
     return fecha.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
 }
 
+function normalizarTexto(texto) {
+    return String(texto || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+}
+
+function calcularDesgloseVuelto(vueltoSoles) {
+    let restanteCentimos = Math.round(Math.max(0, Number(vueltoSoles) || 0) * 100);
+    const desglose = [];
+
+    for (const denom of DENOMINACIONES_PERU) {
+        if (restanteCentimos >= denom.centimos) {
+            const cantidad = Math.floor(restanteCentimos / denom.centimos);
+            restanteCentimos -= cantidad * denom.centimos;
+            desglose.push({ ...denom, cantidad });
+        }
+    }
+
+    return { desglose, remanenteCentimos: restanteCentimos };
+}
+
 export default function VistaCaja() {
     const [filtro, setFiltro] = useState("efectivo_pendiente");
+    const [busqueda, setBusqueda] = useState("");
     const [pedidos, setPedidos] = useState([]);
     const [menu, setMenu] = useState([]);
     const [cargando, setCargando] = useState(true);
@@ -55,6 +94,11 @@ export default function VistaCaja() {
     const [actualizandoId, setActualizandoId] = useState(null);
     const [boletaState, setBoletaState] = useState({ pedido: null, autoPrint: false });
     const [feedback, setFeedback] = useState(null);
+
+    // Modal calculadora de cobro en efectivo + vuelto con billetes/monedas del Perú
+    const [pedidoCobro, setPedidoCobro] = useState(null);
+    const [recibidoInput, setRecibidoInput] = useState("");
+    const [conteoBilletesRecibidos, setConteoBilletesRecibidos] = useState({});
 
     const mapaPlatos = useMemo(() => {
         const m = new Map();
@@ -121,27 +165,84 @@ export default function VistaCaja() {
         };
     }, [pedidos]);
 
-    const pedidosFiltrados = useMemo(() => {
-        if (filtro === "todos") return pedidos;
-        if (filtro === "efectivo_pendiente") {
-            return pedidos.filter(
-                (p) => p.estado === "pendiente_caja" || (p.metodo_pago === "efectivo" && !p.pagado && p.estado !== "cancelado")
-            );
-        }
-        if (filtro === "yape_pendiente") {
-            return pedidos.filter((p) => p.estado === "pendiente");
-        }
-        if (filtro === "pagados_todos") {
-            return pedidos.filter(
-                (p) =>
-                    p.estado !== "cancelado" &&
-                    (Boolean(p.pagado) || ESTADOS_PAGADOS.has(p.estado))
-            );
-        }
-        return pedidos.filter((p) => p.estado === filtro);
-    }, [pedidos, filtro]);
+    const busquedaNorm = normalizarTexto(busqueda);
 
-    const confirmarCobro = async (pedido, autoImprimir = true) => {
+    const pedidosFiltrados = useMemo(() => {
+        // Cuando hay texto en el buscador, buscar dinámicamente en TODOS los pedidos (pendientes y boletas pagadas)
+        let base = pedidos;
+        if (!busquedaNorm) {
+            if (filtro === "efectivo_pendiente") {
+                base = pedidos.filter(
+                    (p) =>
+                        p.estado === "pendiente_caja" ||
+                        (p.metodo_pago === "efectivo" && !p.pagado && p.estado !== "cancelado")
+                );
+            } else if (filtro === "yape_pendiente") {
+                base = pedidos.filter((p) => p.estado === "pendiente");
+            } else if (filtro === "pagados_todos") {
+                base = pedidos.filter(
+                    (p) =>
+                        p.estado !== "cancelado" &&
+                        (Boolean(p.pagado) || ESTADOS_PAGADOS.has(p.estado))
+                );
+            } else if (filtro !== "todos") {
+                base = pedidos.filter((p) => p.estado === filtro);
+            }
+            return base;
+        }
+
+        return pedidos.filter((p) => {
+            const serie = `b001-${String(p.id).padStart(6, "0")}`;
+            const campos = [
+                p.cliente_nombre,
+                p.cliente_dni,
+                p.numero_mesa,
+                p.codigo_qr,
+                `#${p.id}`,
+                String(p.id),
+                serie,
+            ]
+                .map(normalizarTexto)
+                .join(" ");
+            return campos.includes(busquedaNorm);
+        });
+    }, [pedidos, filtro, busquedaNorm]);
+
+    const abrirModalCobro = (pedido) => {
+        setPedidoCobro(pedido);
+        setRecibidoInput("");
+        setConteoBilletesRecibidos({});
+    };
+
+    const cerrarModalCobro = () => {
+        setPedidoCobro(null);
+        setRecibidoInput("");
+        setConteoBilletesRecibidos({});
+    };
+
+    const sumarDenominacion = (denom) => {
+        const actual = Number(recibidoInput) || 0;
+        const nuevo = Math.round((actual + denom.valor) * 100) / 100;
+        setRecibidoInput(nuevo.toFixed(2));
+        setConteoBilletesRecibidos((prev) => ({
+            ...prev,
+            [denom.label]: (prev[denom.label] || 0) + 1,
+        }));
+    };
+
+    const establecerMontoExacto = () => {
+        if (!pedidoCobro) return;
+        const total = Number(pedidoCobro.total) || 0;
+        setRecibidoInput(total.toFixed(2));
+        setConteoBilletesRecibidos({});
+    };
+
+    const limpiarRecibido = () => {
+        setRecibidoInput("");
+        setConteoBilletesRecibidos({});
+    };
+
+    const confirmarCobro = async (pedido, autoImprimir = true, infoEfectivo = null) => {
         setActualizandoId(pedido.id);
         setFeedback(null);
         try {
@@ -151,11 +252,17 @@ export default function VistaCaja() {
                 ...actualizado,
                 estado: "pagado",
                 pagado: true,
+                ...(infoEfectivo ? { _pagoEfectivo: infoEfectivo } : {}),
             };
+            const extraVuelto =
+                infoEfectivo && infoEfectivo.vuelto > 0
+                    ? ` · Recibido ${formatearPrecio(infoEfectivo.recibido)} · Vuelto ${formatearPrecio(infoEfectivo.vuelto)}`
+                    : "";
             setFeedback({
                 type: "success",
-                message: `Cobro confirmado para Pedido #${pedido.id} (${formatearPrecio(pedido.total)}). Enviado a Cocina y boleta lista para imprimir.`,
+                message: `Cobro confirmado para Pedido #${pedido.id} (${formatearPrecio(pedido.total)}${extraVuelto}). Enviado a Cocina y boleta lista para imprimir.`,
             });
+            cerrarModalCobro();
             setBoletaState({ pedido: pedidoParaBoleta, autoPrint: autoImprimir });
             await cargarPedidos(false);
         } catch (err) {
@@ -181,6 +288,22 @@ export default function VistaCaja() {
             setActualizandoId(null);
         }
     };
+
+    // Cálculos en tiempo real del modal de cobro
+    const totalCobro = pedidoCobro ? Number(pedidoCobro.total) || 0 : 0;
+    const montoRecibidoNum = Number(recibidoInput) || 0;
+    const diferenciaCobro = Math.round((montoRecibidoNum - totalCobro) * 100) / 100;
+    const alcanzaPago = montoRecibidoNum > 0 && diferenciaCobro >= 0;
+    const vueltoCalculado = alcanzaPago ? diferenciaCobro : 0;
+    const faltaPagar =
+        montoRecibidoNum > 0 && diferenciaCobro < 0 ? Math.abs(diferenciaCobro) : 0;
+    const { desglose: desgloseVuelto, remanenteCentimos } = useMemo(
+        () => calcularDesgloseVuelto(vueltoCalculado),
+        [vueltoCalculado]
+    );
+
+    const billetes = DENOMINACIONES_PERU.filter((d) => d.tipo === "billete");
+    const monedas = DENOMINACIONES_PERU.filter((d) => d.tipo === "moneda");
 
     return (
         <div>
@@ -216,7 +339,7 @@ export default function VistaCaja() {
                     <div>
                         <h2>Caja Principal · Cobro Efectivo y Boletas</h2>
                         <p className="mesa-meta">
-                            Confirma los cobros en efectivo para habilitar Cocina e imprimir automáticamente la boleta.
+                            Busca pedidos o boletas por nombre, DNI o mesa y calcula el vuelto al instante con billetes reales.
                         </p>
                     </div>
                     <div className="toolbar-actions">
@@ -239,13 +362,47 @@ export default function VistaCaja() {
                     </div>
                 </div>
 
+                {/* Buscador dinámico de clientes, DNI, mesa o boleta */}
+                <div className="caja-search-row">
+                    <div className="caja-search-wrap">
+                        <Search size={16} className="caja-search-icon" aria-hidden="true" />
+                        <input
+                            className="input caja-search-input"
+                            type="search"
+                            placeholder="Buscar cliente (ej. Yerson), DNI, mesa o # boleta B001-..."
+                            value={busqueda}
+                            onChange={(e) => setBusqueda(e.target.value)}
+                            aria-label="Buscar pedido o boleta en caja"
+                        />
+                        {busqueda && (
+                            <button
+                                type="button"
+                                className="caja-search-clear"
+                                onClick={() => setBusqueda("")}
+                                aria-label="Limpiar búsqueda"
+                            >
+                                <X size={14} />
+                            </button>
+                        )}
+                    </div>
+                    {busquedaNorm && (
+                        <span className="caja-search-count">
+                            {pedidosFiltrados.length}{" "}
+                            {pedidosFiltrados.length === 1 ? "resultado" : "resultados"} en todos los pedidos
+                        </span>
+                    )}
+                </div>
+
                 <div className="category-pills" style={{ marginBottom: 0 }}>
                     {FILTROS_CAJA.map((f) => (
                         <button
                             key={f.value}
                             type="button"
-                            className={`pill ${filtro === f.value ? "active" : ""}`}
-                            onClick={() => setFiltro(f.value)}
+                            className={`pill ${!busquedaNorm && filtro === f.value ? "active" : ""}`}
+                            onClick={() => {
+                                setBusqueda("");
+                                setFiltro(f.value);
+                            }}
                         >
                             {f.label}
                         </button>
@@ -270,7 +427,9 @@ export default function VistaCaja() {
                 <div className="card empty-state">Cargando cuentas...</div>
             ) : pedidosFiltrados.length === 0 ? (
                 <div className="card empty-state">
-                    {filtro === "efectivo_pendiente"
+                    {busquedaNorm
+                        ? `No se encontraron pedidos ni boletas para "${busqueda}".`
+                        : filtro === "efectivo_pendiente"
                         ? "No hay pedidos en efectivo pendientes de cobro en Caja."
                         : "No hay pedidos en esta vista de caja."}
                 </div>
@@ -284,6 +443,7 @@ export default function VistaCaja() {
                             pedido.estado !== "cancelado" &&
                             (Boolean(pedido.pagado) || ESTADOS_PAGADOS.has(pedido.estado));
                         const esEfectivo = pedido.metodo_pago === "efectivo";
+                        const serieBoleta = `B001-${String(pedido.id).padStart(6, "0")}`;
 
                         return (
                             <article key={pedido.id} className="order-card">
@@ -293,7 +453,7 @@ export default function VistaCaja() {
                                             Pedido #{pedido.id} · {pedido.numero_mesa}
                                         </div>
                                         <div className="order-meta">
-                                            {pedido.codigo_qr} · {formatearHora(pedido.creado_en)}
+                                            {serieBoleta} · {formatearHora(pedido.creado_en)}
                                         </div>
                                         <div
                                             className="mesa-chips"
@@ -350,13 +510,13 @@ export default function VistaCaja() {
                                             type="button"
                                             className="btn btn-amber btn-sm"
                                             disabled={ocupado}
-                                            onClick={() => confirmarCobro(pedido, true)}
+                                            onClick={() => abrirModalCobro(pedido)}
                                         >
-                                            <Banknote size={15} />
+                                            <Calculator size={15} />
                                             <span>
                                                 {ocupado
                                                     ? "Confirmando..."
-                                                    : "Confirmar Cobro Efectivo"}
+                                                    : "Cobrar y Calcular Vuelto"}
                                             </span>
                                         </button>
                                         <button
@@ -405,12 +565,260 @@ export default function VistaCaja() {
                                         }
                                     >
                                         <ReceiptText size={15} />
-                                        <span>Ver / Imprimir Boleta</span>
+                                        <span>Ver / Imprimir Boleta ({serieBoleta})</span>
                                     </button>
                                 )}
                             </article>
                         );
                     })}
+                </div>
+            )}
+
+            {/* Modal POS de Cobro en Efectivo + Calculadora Visual de Vuelto */}
+            {pedidoCobro && (
+                <div className="welcome-backdrop" onClick={cerrarModalCobro}>
+                    <div
+                        className="caja-cobro-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`Cobro en efectivo Pedido #${pedidoCobro.id}`}
+                    >
+                        <div className="admin-modal-header">
+                            <div>
+                                <h3>
+                                    Cobro en Efectivo · Pedido #{pedidoCobro.id}
+                                </h3>
+                                <p className="mesa-meta">
+                                    {pedidoCobro.numero_mesa}
+                                    {pedidoCobro.cliente_nombre
+                                        ? ` · ${pedidoCobro.cliente_nombre}`
+                                        : ""}
+                                    {pedidoCobro.cliente_dni
+                                        ? ` · DNI ${pedidoCobro.cliente_dni}`
+                                        : ""}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={cerrarModalCobro}
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+
+                        <div className="caja-cobro-body">
+                            {/* Resumen numérico de 3 columnas (tabular-nums) */}
+                            <div className="cobro-metrics-grid">
+                                <div className="cobro-metric">
+                                    <span className="cobro-metric-label">Total a cobrar</span>
+                                    <strong className="cobro-metric-value">
+                                        {formatearPrecio(totalCobro)}
+                                    </strong>
+                                </div>
+                                <div className="cobro-metric">
+                                    <span className="cobro-metric-label">Recibido</span>
+                                    <strong className="cobro-metric-value cobro-val-accent">
+                                        {formatearPrecio(montoRecibidoNum)}
+                                    </strong>
+                                </div>
+                                <div
+                                    className={`cobro-metric ${
+                                        alcanzaPago
+                                            ? "cobro-metric-ok"
+                                            : faltaPagar > 0
+                                            ? "cobro-metric-err"
+                                            : ""
+                                    }`}
+                                >
+                                    <span className="cobro-metric-label">
+                                        {faltaPagar > 0 ? "Falta" : "Vuelto a devolver"}
+                                    </span>
+                                    <strong className="cobro-metric-value">
+                                        {faltaPagar > 0
+                                            ? formatearPrecio(faltaPagar)
+                                            : formatearPrecio(vueltoCalculado)}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            {/* Entrada manual + botones rápidos */}
+                            <div className="cobro-manual-row">
+                                <label className="cobro-manual-label" htmlFor="cobro-recibido-input">
+                                    Monto entregado por el cliente (S/):
+                                </label>
+                                <div className="cobro-manual-controls">
+                                    <input
+                                        id="cobro-recibido-input"
+                                        className="input cobro-amount-input"
+                                        type="number"
+                                        step="0.10"
+                                        min="0"
+                                        placeholder="0.00"
+                                        value={recibidoInput}
+                                        onChange={(e) => {
+                                            setRecibidoInput(e.target.value);
+                                            setConteoBilletesRecibidos({});
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm"
+                                        onClick={establecerMontoExacto}
+                                    >
+                                        Exacto
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm"
+                                        onClick={limpiarRecibido}
+                                        title="Reiniciar monto"
+                                    >
+                                        <RotateCcw size={14} />
+                                        <span>Limpiar</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Selector táctil de Billetes Reales del Perú */}
+                            <div>
+                                <div className="cobro-section-label">
+                                    Toca los billetes recibidos (se suman automáticamente):
+                                </div>
+                                <div className="bills-grid">
+                                    {billetes.map((denom) => {
+                                        const veces = conteoBilletesRecibidos[denom.label] || 0;
+                                        return (
+                                            <button
+                                                key={denom.label}
+                                                type="button"
+                                                className={`bill-btn ${veces > 0 ? "selected" : ""}`}
+                                                onClick={() => sumarDenominacion(denom)}
+                                            >
+                                                <img
+                                                    src={denom.img}
+                                                    alt={`Billete de ${denom.label}`}
+                                                    className="bill-img"
+                                                />
+                                                <span className="denom-caption">
+                                                    <span>{denom.label}</span>
+                                                    {veces > 0 && (
+                                                        <span className="denom-count">
+                                                            {veces}x
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Selector táctil de Monedas Reales del Perú */}
+                            <div>
+                                <div className="cobro-section-label">Monedas recibidas:</div>
+                                <div className="coins-grid">
+                                    {monedas.map((denom) => {
+                                        const veces = conteoBilletesRecibidos[denom.label] || 0;
+                                        return (
+                                            <button
+                                                key={denom.label}
+                                                type="button"
+                                                className={`coin-btn ${veces > 0 ? "selected" : ""}`}
+                                                onClick={() => sumarDenominacion(denom)}
+                                            >
+                                                <img
+                                                    src={denom.img}
+                                                    alt={`Moneda de ${denom.label}`}
+                                                    className="coin-img"
+                                                />
+                                                <span className="denom-caption">
+                                                    <span>{denom.label}</span>
+                                                    {veces > 0 && (
+                                                        <span className="denom-count">
+                                                            {veces}x
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Desglose visual del vuelto con fotos reales de billetes y monedas */}
+                            {alcanzaPago && vueltoCalculado > 0 && (
+                                <div className="vuelto-breakdown-box">
+                                    <div className="vuelto-breakdown-head">
+                                        <span>Desglose sugerido del vuelto</span>
+                                        <strong>{formatearPrecio(vueltoCalculado)}</strong>
+                                    </div>
+                                    <div className="vuelto-items-strip">
+                                        {desgloseVuelto.map((item) => (
+                                            <div key={item.label} className="vuelto-item-chip">
+                                                <span className="vuelto-qty-tag">
+                                                    {item.cantidad}x
+                                                </span>
+                                                <img
+                                                    src={item.img}
+                                                    alt={item.label}
+                                                    className={
+                                                        item.tipo === "billete"
+                                                            ? "vuelto-bill-thumb"
+                                                            : "vuelto-coin-thumb"
+                                                    }
+                                                />
+                                                <span className="vuelto-denom-text">
+                                                    {item.label}
+                                                </span>
+                                            </div>
+                                        ))}
+                                        {remanenteCentimos > 0 && (
+                                            <span className="mesa-meta">
+                                                + S/ {(remanenteCentimos / 100).toFixed(2)}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            {alcanzaPago && vueltoCalculado === 0 && (
+                                <div className="vuelto-exacto-banner">
+                                    <CheckCircle2 size={16} />
+                                    <span>Pago exacto · Sin vuelto pendiente</span>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="caja-cobro-footer">
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={cerrarModalCobro}
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-deliver"
+                                disabled={!alcanzaPago || actualizandoId === pedidoCobro.id}
+                                onClick={() =>
+                                    confirmarCobro(pedidoCobro, true, {
+                                        recibido: montoRecibidoNum,
+                                        vuelto: vueltoCalculado,
+                                    })
+                                }
+                            >
+                                <CheckCircle2 size={16} />
+                                <span>
+                                    {actualizandoId === pedidoCobro.id
+                                        ? "Confirmando..."
+                                        : `Confirmar Cobro e Imprimir Boleta`}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
 
