@@ -35,6 +35,55 @@ function normalizar(texto) {
         .trim();
 }
 
+function normalizarFonetico(texto) {
+    return normalizar(texto)
+        .replace(/qu/g, "k")
+        .replace(/c(?=[aou\s]|$)/g, "k")
+        .replace(/k/g, "c")
+        .replace(/z/g, "s")
+        .replace(/v/g, "b")
+        .replace(/ll/g, "y")
+        .replace(/h/g, "");
+}
+
+function distanciaLevenshtein(a, b) {
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    const curr = new Array(b.length + 1);
+    for (let i = 1; i <= a.length; i++) {
+        curr[0] = i;
+        for (let j = 1; j <= b.length; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+        }
+        for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+    }
+    return prev[b.length];
+}
+
+function tokenCoincideDifuso(token, palabrasTexto, textoFon) {
+    const tokFon = normalizarFonetico(token);
+    if (!tokFon) return false;
+    if (textoFon.includes(tokFon)) return true;
+    const maxDist = tokFon.length >= 6 ? 2 : tokFon.length >= 4 ? 1 : 0;
+    if (maxDist === 0) return false;
+    return palabrasTexto.some(
+        (pal) => Math.abs(pal.length - tokFon.length) <= maxDist && distanciaLevenshtein(tokFon, pal) <= maxDist
+    );
+}
+
+function limpiarTextoIA(texto) {
+    return (texto || "")
+        .replace(/\*\*(.*?)\*\*/g, "$1")
+        .replace(/__(.*?)__/g, "$1")
+        .replace(/\p{Extended_Pictographic}/gu, "")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
 function formatearPrecio(valor) {
     return `S/ ${(Number(valor) || 0).toFixed(2)}`;
 }
@@ -56,29 +105,45 @@ function seleccionarPlatosParaRespuesta(
     if (menuSeguro.length === 0) return [];
 
     const respNorm = normalizar(respuestaIa);
+    const respFon = normalizarFonetico(respuestaIa);
+    const respPalabras = respFon.split(" ").filter((w) => w.length >= 2);
     const pregNorm = normalizar(preguntaUsuario);
+    const pregFon = normalizarFonetico(preguntaUsuario);
+    const pregPalabras = pregFon.split(" ").filter((w) => w.length >= 3);
 
     const mencionados = menuSeguro.filter((plato) => {
         const nombreNorm = normalizar(plato.nombre);
+        const nombreFon = normalizarFonetico(plato.nombre);
         if (!nombreNorm) return false;
-        if (respNorm.includes(nombreNorm)) return true;
+        if (respNorm.includes(nombreNorm) || (nombreFon && respFon.includes(nombreFon))) return true;
 
         const tokens = nombreNorm
             .split(" ")
             .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
         if (tokens.length === 0) return false;
 
-        const coincidencias = tokens.filter((t) => respNorm.includes(t)).length;
+        const coincidencias = tokens.filter((t) =>
+            tokenCoincideDifuso(t, respPalabras, respFon)
+        ).length;
         const minimo = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.5);
         return coincidencias >= minimo;
     });
 
     if (mencionados.length > 0) {
-        return mencionados.slice(0, 4);
+        return mencionados.slice(0, 6);
+    }
+
+    const sinonimosBebida = ["bebida", "bebidas", "tomar", "gaseosa", "refresco", "jugo", "agua"];
+    if (sinonimosBebida.some((s) => tokenCoincideDifuso(s, pregPalabras, pregFon))) {
+        const bebidas = menuSeguro.filter((p) => {
+            const cat = normalizarFonetico(p.categoria || "");
+            return cat.includes("bebida") || cat.includes("refresco") || cat.includes("gaseosa");
+        });
+        if (bebidas.length > 0) return bebidas.slice(0, 6);
     }
 
     const pideMenu =
-        /\b(menu|carta|plato|platos|tienen|ofrecen|recomiend|comer|pedir|hoy|precio|disponible|ver|foto|imagen|bebida|inca|kola|gaseosa|alergic|alergia|intoleran|puedo)\b/.test(
+        /\b(menu|carta|plato|platos|tienen|tines|ofrecen|recomiend|comer|pedir|hoy|precio|disponible|ver|foto|imagen|bebid|bebud|inca|inka|kola|cola|gaseosa|alergic|alergia|intoleran|puedo)\b/.test(
             pregNorm
         );
 
@@ -90,10 +155,10 @@ function seleccionarPlatosParaRespuesta(
             const limite = Number(matchPresupuesto[1]);
             const dentroPresupuesto = menuSeguro.filter((p) => Number(p.precio) <= limite);
             if (dentroPresupuesto.length > 0) {
-                return dentroPresupuesto.slice(0, 4);
+                return dentroPresupuesto.slice(0, 6);
             }
         }
-        return menuSeguro.slice(0, 4);
+        return menuSeguro.slice(0, 6);
     }
 
     return [];
@@ -252,19 +317,22 @@ export default function ChatIA({
             const descartados = Array.isArray(data?.platos_descartados)
                 ? data.platos_descartados
                 : [];
+            const idsDescartados = new Set(descartados.map((d) => Number(d?.id ?? d)));
 
-            const platosSugeridos = seleccionarPlatosParaRespuesta(
-                limpio,
-                data.respuesta,
-                menu,
-                descartados
-            );
+            const platosBackend = Array.isArray(data?.platos_mostrar)
+                ? data.platos_mostrar.filter((p) => !idsDescartados.has(Number(p.id)))
+                : [];
+
+            const platosSugeridos =
+                platosBackend.length > 0
+                    ? platosBackend
+                    : seleccionarPlatosParaRespuesta(limpio, data.respuesta, menu, descartados);
 
             setMensajes((prev) => [
                 ...prev,
                 {
                     role: "assistant",
-                    content: data.respuesta,
+                    content: limpiarTextoIA(data.respuesta),
                     platos: platosSugeridos,
                     descartados,
                     resumenAccion:
