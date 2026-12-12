@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Banknote,
+    BarChart3,
     Calculator,
     CheckCircle2,
     IdCard,
@@ -103,6 +104,10 @@ export default function VistaCaja() {
     const [pedidoCobro, setPedidoCobro] = useState(null);
     const [recibidoInput, setRecibidoInput] = useState("");
     const [conteoBilletesRecibidos, setConteoBilletesRecibidos] = useState({});
+
+    // Modal Cierre de Caja / Reporte del Día
+    const [cierreAbierto, setCierreAbierto] = useState(false);
+    const [alcanceCierre, setAlcanceCierre] = useState("hoy");
 
     const mapaPlatos = useMemo(() => {
         const m = new Map();
@@ -319,6 +324,163 @@ export default function VistaCaja() {
     const billetes = DENOMINACIONES_PERU.filter((d) => d.tipo === "billete");
     const monedas = DENOMINACIONES_PERU.filter((d) => d.tipo === "moneda");
 
+    // Reporte de Cierre de Caja (Hoy o Histórico)
+    const reporteCierre = useMemo(() => {
+        const hoy = new Date();
+        const esMismoDia = (iso) => {
+            if (!iso) return false;
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return false;
+            return (
+                d.getFullYear() === hoy.getFullYear() &&
+                d.getMonth() === hoy.getMonth() &&
+                d.getDate() === hoy.getDate()
+            );
+        };
+
+        const pagados = pedidos.filter((p) => {
+            const esPagado = Boolean(p.pagado) || ESTADOS_PAGADOS.has(p.estado);
+            if (!esPagado || p.estado === "cancelado") return false;
+            if (alcanceCierre === "hoy") return esMismoDia(p.creado_en);
+            return true;
+        });
+
+        let totalVendido = 0;
+        let efectivoTotal = 0;
+        let efectivoCant = 0;
+        let yapeTotal = 0;
+        let yapeCant = 0;
+        let totalDescuentos = 0;
+        const conteoPlatos = new Map();
+
+        for (const p of pagados) {
+            const total = Number(p.total) || 0;
+            totalVendido += total;
+            totalDescuentos += Number(p.descuento) || 0;
+            if (p.metodo_pago === "efectivo") {
+                efectivoTotal += total;
+                efectivoCant += 1;
+            } else {
+                yapeTotal += total;
+                yapeCant += 1;
+            }
+            for (const it of p.items || []) {
+                const pid = Number(it.plato_id);
+                const nombre = mapaPlatos.get(pid) || `Plato #${pid}`;
+                const prev = conteoPlatos.get(nombre) || { nombre, cantidad: 0, total: 0 };
+                prev.cantidad += Number(it.cantidad) || 0;
+                prev.total += Number(it.subtotal) || 0;
+                conteoPlatos.set(nombre, prev);
+            }
+        }
+
+        const cantPedidos = pagados.length;
+        const ticketPromedio = cantPedidos > 0 ? totalVendido / cantPedidos : 0;
+        const topPlatos = Array.from(conteoPlatos.values())
+            .sort((a, b) => b.cantidad - a.cantidad || b.total - a.total)
+            .slice(0, 5);
+
+        return {
+            cantPedidos,
+            totalVendido,
+            ticketPromedio,
+            efectivoTotal,
+            efectivoCant,
+            yapeTotal,
+            yapeCant,
+            totalDescuentos,
+            topPlatos,
+        };
+    }, [pedidos, alcanceCierre, mapaPlatos]);
+
+    const imprimirCierreCaja = () => {
+        const ahora = new Date();
+        const fechaTexto = ahora.toLocaleString("es-PE", {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+        const tituloPeriodo = alcanceCierre === "hoy" ? "CIERRE DEL DÍA (HOY)" : "REPORTE ACUMULADO";
+        const filasTop =
+            reporteCierre.topPlatos.length > 0
+                ? reporteCierre.topPlatos
+                      .map(
+                          (pl) =>
+                              `<div class="row"><span>${pl.cantidad}x ${pl.nombre}</span><span>${formatearPrecio(pl.total)}</span></div>`
+                      )
+                      .join("")
+                : `<div class="muted">Sin ventas registradas en este periodo.</div>`;
+
+        const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<title>Cierre de Caja - El Sazón</title>
+<style>
+  @page { size: 80mm auto; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 72mm; margin: 0 auto; padding: 4mm 2mm; font-family: "Courier New", monospace; font-size: 11px; color: #000; background: #fff; }
+  .center { text-align: center; }
+  .title { font-size: 13px; font-weight: 800; letter-spacing: 0.04em; }
+  .sub { font-size: 10px; margin-top: 2px; }
+  .sep { border-top: 1px dashed #000; margin: 7px 0; }
+  .row { display: flex; justify-content: space-between; gap: 6px; margin: 3px 0; }
+  .bold { font-weight: 800; }
+  .total { font-size: 13px; font-weight: 900; }
+  .muted { font-size: 10px; color: #333; text-align: center; margin: 4px 0; }
+</style>
+</head>
+<body>
+  <div class="center">
+    <div class="title">EL SAZÓN GOURMET S.A.C.</div>
+    <div class="sub">R.U.C. 20608472915</div>
+    <div class="sub bold" style="margin-top:4px;">${tituloPeriodo}</div>
+    <div class="sub">Emitido: ${fechaTexto}</div>
+  </div>
+  <div class="sep"></div>
+  <div class="row"><span>Pedidos cobrados:</span><span class="bold">${reporteCierre.cantPedidos}</span></div>
+  <div class="row"><span>Efectivo (${reporteCierre.efectivoCant}):</span><span class="bold">${formatearPrecio(reporteCierre.efectivoTotal)}</span></div>
+  <div class="row"><span>Yape (${reporteCierre.yapeCant}):</span><span class="bold">${formatearPrecio(reporteCierre.yapeTotal)}</span></div>
+  <div class="row"><span>Ticket promedio:</span><span>${formatearPrecio(reporteCierre.ticketPromedio)}</span></div>
+  ${reporteCierre.totalDescuentos > 0 ? `<div class="row"><span>Descuentos aplicados:</span><span>-${formatearPrecio(reporteCierre.totalDescuentos)}</span></div>` : ""}
+  <div class="sep"></div>
+  <div class="row total"><span>TOTAL RECAUDADO:</span><span>${formatearPrecio(reporteCierre.totalVendido)}</span></div>
+  <div class="sep"></div>
+  <div class="bold" style="margin-bottom:4px;">TOP PLATOS VENDIDOS</div>
+  ${filasTop}
+  <div class="sep"></div>
+  <div class="muted">Documento de control interno · Caja El Sazón</div>
+</body>
+</html>`;
+
+        const iframe = document.createElement("iframe");
+        iframe.style.position = "fixed";
+        iframe.style.right = "0";
+        iframe.style.bottom = "0";
+        iframe.style.width = "0";
+        iframe.style.height = "0";
+        iframe.style.border = "0";
+        document.body.appendChild(iframe);
+        const doc = iframe.contentWindow?.document;
+        if (!doc) {
+            iframe.remove();
+            return;
+        }
+        doc.open();
+        doc.write(html);
+        doc.close();
+        iframe.onload = () => {
+            try {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            } finally {
+                window.setTimeout(() => iframe.remove(), 1200);
+            }
+        };
+    };
+
     return (
         <div>
             {/* Buscador rápido destacado arriba de todo para pedidos masivos */}
@@ -351,6 +513,14 @@ export default function VistaCaja() {
                                 <span>Tarjetas</span>
                             </button>
                         </div>
+                        <button
+                            type="button"
+                            className="btn btn-dark btn-sm"
+                            onClick={() => setCierreAbierto(true)}
+                        >
+                            <BarChart3 size={14} />
+                            <span>Cierre de Caja</span>
+                        </button>
                         <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -999,6 +1169,148 @@ export default function VistaCaja() {
                                         ? "Confirmando..."
                                         : `Confirmar Cobro e Imprimir Boleta`}
                                 </span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {cierreAbierto && (
+                <div
+                    className="modal-backdrop"
+                    onClick={() => setCierreAbierto(false)}
+                >
+                    <div
+                        className="cierre-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Cierre de Caja"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="boleta-header">
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: "1.02rem" }}>
+                                    Cierre de Caja · Reporte Financiero
+                                </h3>
+                                <span className="mesa-meta">
+                                    Arqueo de ventas cobradas en Efectivo y Yape
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setCierreAbierto(false)}
+                            >
+                                <X size={14} />
+                                <span>Cerrar</span>
+                            </button>
+                        </div>
+
+                        <div className="cierre-body">
+                            <div className="cierre-period-bar">
+                                <button
+                                    type="button"
+                                    className={`pill ${alcanceCierre === "hoy" ? "active" : ""}`}
+                                    onClick={() => setAlcanceCierre("hoy")}
+                                >
+                                    Turno de hoy
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`pill ${alcanceCierre === "todos" ? "active" : ""}`}
+                                    onClick={() => setAlcanceCierre("todos")}
+                                >
+                                    Todo el historial
+                                </button>
+                            </div>
+
+                            <div className="cierre-kpis">
+                                <div className="cierre-kpi cierre-kpi-total">
+                                    <span className="cierre-kpi-label">Total recaudado</span>
+                                    <strong className="cierre-kpi-val">
+                                        {formatearPrecio(reporteCierre.totalVendido)}
+                                    </strong>
+                                    <span className="cierre-kpi-sub">
+                                        {reporteCierre.cantPedidos}{" "}
+                                        {reporteCierre.cantPedidos === 1 ? "boleta cobrada" : "boletas cobradas"}
+                                    </span>
+                                </div>
+                                <div className="cierre-kpi">
+                                    <span className="cierre-kpi-label">Efectivo en caja</span>
+                                    <strong className="cierre-kpi-val">
+                                        {formatearPrecio(reporteCierre.efectivoTotal)}
+                                    </strong>
+                                    <span className="cierre-kpi-sub">
+                                        {reporteCierre.efectivoCant} pagos en efectivo
+                                    </span>
+                                </div>
+                                <div className="cierre-kpi">
+                                    <span className="cierre-kpi-label">Pagos con Yape</span>
+                                    <strong className="cierre-kpi-val">
+                                        {formatearPrecio(reporteCierre.yapeTotal)}
+                                    </strong>
+                                    <span className="cierre-kpi-sub">
+                                        {reporteCierre.yapeCant} transferencias Yape
+                                    </span>
+                                </div>
+                                <div className="cierre-kpi">
+                                    <span className="cierre-kpi-label">Ticket promedio</span>
+                                    <strong className="cierre-kpi-val">
+                                        {formatearPrecio(reporteCierre.ticketPromedio)}
+                                    </strong>
+                                    <span className="cierre-kpi-sub">
+                                        {reporteCierre.totalDescuentos > 0
+                                            ? `Cupones: -${formatearPrecio(reporteCierre.totalDescuentos)}`
+                                            : "Sin descuentos"}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="cierre-top-box">
+                                <div className="cierre-top-head">
+                                    <span>Top 5 platos más vendidos</span>
+                                    <span>Importe</span>
+                                </div>
+                                {reporteCierre.topPlatos.length === 0 ? (
+                                    <p className="mesa-meta" style={{ margin: "0.5rem 0 0" }}>
+                                        No hay ventas cobradas en este periodo.
+                                    </p>
+                                ) : (
+                                    <div className="cierre-top-list">
+                                        {reporteCierre.topPlatos.map((plato, idx) => (
+                                            <div key={plato.nombre} className="cierre-top-row">
+                                                <div className="cierre-top-name">
+                                                    <span className="cierre-rank">{idx + 1}</span>
+                                                    <span>{plato.nombre}</span>
+                                                    <span className="cierre-qty-pill">
+                                                        {plato.cantidad}x
+                                                    </span>
+                                                </div>
+                                                <strong className="cierre-top-amount">
+                                                    {formatearPrecio(plato.total)}
+                                                </strong>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="caja-cobro-footer">
+                            <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setCierreAbierto(false)}
+                            >
+                                Cerrar
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-dark btn-sm"
+                                onClick={imprimirCierreCaja}
+                            >
+                                <Printer size={15} />
+                                <span>Imprimir Cierre (80mm)</span>
                             </button>
                         </div>
                     </div>
