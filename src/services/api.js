@@ -253,6 +253,16 @@ export async function eliminarCupon(id) {
     return parseResponse(res);
 }
 
+// Autenticación por PIN para roles del personal (Admin, Caja, Cocina, Mesero)
+export async function verificarPinStaff(pin, rol = "") {
+    const res = await fetch(`${API_BASE}/auth/verificar-pin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin, rol }),
+    });
+    return parseResponse(res);
+}
+
 // Pedidos
 export async function crearPedido(payload) {
     const res = await fetch(`${API_BASE}/pedidos`, {

@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, CheckCircle2, Flame, RefreshCw, Smartphone, Volume2, VolumeX } from "lucide-react";
+import {
+    Banknote,
+    CheckCircle2,
+    ChefHat,
+    Clock,
+    Flame,
+    RefreshCw,
+    Smartphone,
+    Volume2,
+    VolumeX,
+} from "lucide-react";
 import {
     actualizarEstadoPedido,
     obtenerMenu,
@@ -10,24 +20,20 @@ import { reproducirCampana } from "../utils/sonido";
 const ESTADOS_VISIBLES_COCINA = new Set(["pagado", "en_preparacion", "listo", "entregado"]);
 
 const FILTROS_COCINA = [
-    { value: "cola", label: "Cola de cocina" },
-    { value: "pagado", label: "Nuevos pagados" },
-    { value: "en_preparacion", label: "En preparación" },
-    { value: "listo", label: "Listos" },
+    { value: "cola", label: "Cola activa" },
+    { value: "pagado", label: "Por iniciar" },
+    { value: "en_preparacion", label: "En fuego" },
+    { value: "listo", label: "Listos en pase" },
     { value: "entregado", label: "Entregados" },
 ];
 
 const ESTADO_LABELS = {
-    pagado: "Pagado · Nuevo",
-    en_preparacion: "En preparación",
-    listo: "Listo para mesero",
-    entregado: "Entregado",
-    cancelado: "Cancelado",
+    pagado: "NUEVA · POR INICIAR",
+    en_preparacion: "EN FUEGO",
+    listo: "LISTO EN PASE",
+    entregado: "ENTREGADO",
+    cancelado: "CANCELADO",
 };
-
-function formatearPrecio(valor) {
-    return `S/ ${(Number(valor) || 0).toFixed(2)}`;
-}
 
 function formatearHora(fechaIso) {
     if (!fechaIso) return "";
@@ -39,6 +45,18 @@ function formatearHora(fechaIso) {
     });
 }
 
+function tiempoTranscurrido(fechaIso, ahoraMs) {
+    if (!fechaIso) return "";
+    const fecha = new Date(fechaIso);
+    if (Number.isNaN(fecha.getTime())) return "";
+    const mins = Math.max(0, Math.floor((ahoraMs - fecha.getTime()) / 60000));
+    if (mins < 1) return "Hace <1 min";
+    if (mins < 60) return `${mins} min`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return `${hrs}h ${rem}m`;
+}
+
 export default function VistaCocina() {
     const [filtro, setFiltro] = useState("cola");
     const [pedidos, setPedidos] = useState([]);
@@ -48,6 +66,7 @@ export default function VistaCocina() {
     const [sonidoActivo, setSonidoActivo] = useState(true);
     const [actualizandoId, setActualizandoId] = useState(null);
     const [feedback, setFeedback] = useState(null);
+    const [ahoraMs, setAhoraMs] = useState(() => Date.now());
     const idsVistosRef = useRef(null);
 
     const mapaPlatos = useMemo(() => {
@@ -107,6 +126,23 @@ export default function VistaCocina() {
         return () => window.clearInterval(timer);
     }, [autoSync, cargarPedidos]);
 
+    useEffect(() => {
+        const clock = window.setInterval(() => setAhoraMs(Date.now()), 30000);
+        return () => window.clearInterval(clock);
+    }, []);
+
+    const contadores = useMemo(() => {
+        let nuevos = 0;
+        let enFuego = 0;
+        let listos = 0;
+        for (const p of pedidos) {
+            if (p.estado === "pagado") nuevos += 1;
+            else if (p.estado === "en_preparacion") enFuego += 1;
+            else if (p.estado === "listo") listos += 1;
+        }
+        return { nuevos, enFuego, listos };
+    }, [pedidos]);
+
     const pedidosFiltrados = useMemo(() => {
         if (filtro === "cola") {
             return pedidos.filter((p) =>
@@ -134,19 +170,25 @@ export default function VistaCocina() {
     };
 
     return (
-        <div>
-            <div className="card" style={{ marginBottom: "1.25rem" }}>
-                <div className="section-header">
-                    <div>
-                        <h2>Panel de Cocina (Solo pedidos pagados)</h2>
-                        <p className="mesa-meta">
-                            Aquí ingresan únicamente los pedidos con pago confirmado en caja.
-                        </p>
+        <div className="kds-shell">
+            <div className="kds-header">
+                <div className="kds-header-top">
+                    <div className="kds-brand">
+                        <div className="kds-brand-icon" aria-hidden="true">
+                            <ChefHat size={20} />
+                        </div>
+                        <div>
+                            <h2 className="kds-title">Monitor de Cocina · KDS</h2>
+                            <p className="kds-subtitle">
+                                Comandas confirmadas con pago verificado, ordenadas por prioridad de pase.
+                            </p>
+                        </div>
                     </div>
-                    <div className="toolbar-actions">
+
+                    <div className="kds-header-actions">
                         <button
                             type="button"
-                            className="btn btn-secondary btn-sm"
+                            className={`kds-btn ${sonidoActivo ? "kds-btn-active" : ""}`}
                             onClick={() => {
                                 const nuevo = !sonidoActivo;
                                 setSonidoActivo(nuevo);
@@ -154,27 +196,42 @@ export default function VistaCocina() {
                             }}
                             title={sonidoActivo ? "Silenciar alertas sonoras" : "Activar alertas sonoras"}
                         >
-                            {sonidoActivo ? <Volume2 size={14} /> : <VolumeX size={14} />}
-                            <span>{sonidoActivo ? "Sonido activo" : "Silenciado"}</span>
+                            {sonidoActivo ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                            <span>{sonidoActivo ? "Timbre activo" : "Silenciado"}</span>
                         </button>
                         <button
                             type="button"
-                            className="btn btn-secondary btn-sm"
+                            className="kds-btn"
                             disabled={cargando}
                             onClick={() => cargarPedidos(false)}
                         >
-                            <RefreshCw size={14} />
+                            <RefreshCw size={15} className={cargando ? "spin-icon" : ""} />
                             <span>{cargando ? "Actualizando..." : "Actualizar"}</span>
                         </button>
                     </div>
                 </div>
 
-                <div className="category-pills" style={{ marginBottom: 0 }}>
+                <div className="kds-kpis">
+                    <div className="kds-kpi kds-kpi-new">
+                        <span className="kds-kpi-label">Por iniciar</span>
+                        <strong className="kds-kpi-val">{contadores.nuevos}</strong>
+                    </div>
+                    <div className="kds-kpi kds-kpi-fire">
+                        <span className="kds-kpi-label">En fuego</span>
+                        <strong className="kds-kpi-val">{contadores.enFuego}</strong>
+                    </div>
+                    <div className="kds-kpi kds-kpi-ready">
+                        <span className="kds-kpi-label">Listos en pase</span>
+                        <strong className="kds-kpi-val">{contadores.listos}</strong>
+                    </div>
+                </div>
+
+                <div className="kds-filters">
                     {FILTROS_COCINA.map((f) => (
                         <button
                             key={f.value}
                             type="button"
-                            className={`pill ${filtro === f.value ? "active" : ""}`}
+                            className={`kds-filter-pill ${filtro === f.value ? "active" : ""}`}
                             onClick={() => {
                                 setFeedback(null);
                                 setFiltro(f.value);
@@ -187,7 +244,7 @@ export default function VistaCocina() {
             </div>
 
             {feedback && (
-                <div className={`alert alert-${feedback.type}`}>
+                <div className={`alert alert-${feedback.type}`} style={{ marginBottom: "1rem" }}>
                     <span>{feedback.message}</span>
                     <button
                         type="button"
@@ -200,117 +257,135 @@ export default function VistaCocina() {
             )}
 
             {cargando && pedidos.length === 0 ? (
-                <div className="card empty-state">Cargando comandas pagadas...</div>
+                <div className="kds-empty">Cargando comandas confirmadas...</div>
             ) : pedidosFiltrados.length === 0 ? (
-                <div className="card empty-state">
-                    No hay pedidos pagados en esta cola de cocina. Los pedidos nuevos deben confirmarse primero en Caja.
+                <div className="kds-empty">
+                    No hay comandas en esta cola. Los pedidos ingresan automáticamente apenas se confirma el pago.
                 </div>
             ) : (
-                <div className="orders-grid">
+                <div className="kds-grid">
                     {pedidosFiltrados.map((pedido) => {
                         const ocupado = actualizandoId === pedido.id;
+                        const totalUnidades = (pedido.items || []).reduce(
+                            (acc, it) => acc + (Number(it.cantidad) || 0),
+                            0
+                        );
                         return (
-                            <article key={pedido.id} className="order-card">
-                                <div className="order-head">
-                                    <div>
-                                        <div className="order-id">
-                                            Comanda #{pedido.id} · {pedido.numero_mesa}
-                                            {pedido.cliente_nombre
-                                                ? ` · ${pedido.cliente_nombre}`
-                                                : ""}
-                                        </div>
-                                        <div className="order-meta">
-                                            {pedido.codigo_qr} · {formatearHora(pedido.creado_en)}
-                                        </div>
-                                        <div className="mesa-chips" style={{ marginTop: "0.3rem" }}>
-                                            <span className="meta-chip">
-                                                {pedido.metodo_pago === "efectivo" ? (
-                                                    <Banknote size={12} />
-                                                ) : (
-                                                    <Smartphone size={12} />
-                                                )}
-                                                <span>
-                                                    Pagado ({pedido.metodo_pago === "efectivo" ? "Efectivo" : "Yape"})
-                                                </span>
-                                            </span>
-                                        </div>
+                            <article key={pedido.id} className={`kds-ticket kds-ticket-${pedido.estado}`}>
+                                <header className={`kds-ticket-head kds-head-${pedido.estado}`}>
+                                    <div className="kds-ticket-head-left">
+                                        <span className="kds-ticket-mesa">
+                                            {pedido.numero_mesa || `Mesa #${pedido.mesa_id}`}
+                                        </span>
+                                        <span className="kds-ticket-id">Comanda #{pedido.id}</span>
                                     </div>
-                                    <span className={`badge badge-${pedido.estado}`}>
-                                        {ESTADO_LABELS[pedido.estado] || pedido.estado}
+                                    <div className="kds-ticket-head-right">
+                                        <span className="kds-ticket-status">
+                                            {ESTADO_LABELS[pedido.estado] || pedido.estado}
+                                        </span>
+                                        <span className="kds-ticket-time">
+                                            <Clock size={12} />
+                                            <span>
+                                                {formatearHora(pedido.creado_en)} ·{" "}
+                                                {tiempoTranscurrido(pedido.creado_en, ahoraMs)}
+                                            </span>
+                                        </span>
+                                    </div>
+                                </header>
+
+                                <div className="kds-ticket-subbar">
+                                    <span>
+                                        {pedido.cliente_nombre ? pedido.cliente_nombre : "Comensal"} ·{" "}
+                                        {totalUnidades} {totalUnidades === 1 ? "plato" : "platos"}
+                                    </span>
+                                    <span className="kds-pay-tag">
+                                        {pedido.metodo_pago === "efectivo" ? (
+                                            <Banknote size={12} />
+                                        ) : (
+                                            <Smartphone size={12} />
+                                        )}
+                                        <span>
+                                            {pedido.metodo_pago === "efectivo" ? "Efectivo" : "Yape"}
+                                        </span>
                                     </span>
                                 </div>
 
-                                <ul className="order-items-list">
+                                <ul className="kds-items">
                                     {(pedido.items || []).map((item) => (
-                                        <li key={item.id} className="order-item-row">
-                                            <div>
-                                                <strong>{item.cantidad}x</strong>{" "}
-                                                {mapaPlatos.get(Number(item.plato_id)) ||
-                                                    `Plato #${item.plato_id}`}
+                                        <li key={item.id} className="kds-item">
+                                            <span className="kds-item-qty">{item.cantidad}x</span>
+                                            <div className="kds-item-info">
+                                                <div className="kds-item-name">
+                                                    {mapaPlatos.get(Number(item.plato_id)) ||
+                                                        `Plato #${item.plato_id}`}
+                                                </div>
                                                 {item.observaciones && (
-                                                    <div className="order-item-note">
-                                                        Nota: {item.observaciones}
+                                                    <div className="kds-item-note">
+                                                        {item.observaciones}
                                                     </div>
                                                 )}
                                             </div>
-                                            <span>{formatearPrecio(item.subtotal)}</span>
                                         </li>
                                     ))}
                                 </ul>
 
                                 {pedido.notas && (
-                                    <div className="order-note-box">
-                                        <strong>Notas:</strong> {pedido.notas}
+                                    <div className="kds-obs">
+                                        <strong>Nota de mesa:</strong> {pedido.notas}
                                     </div>
                                 )}
 
-                                <div className="order-footer">
-                                    <span>Pagado</span>
-                                    <span>{formatearPrecio(pedido.total)}</span>
-                                </div>
+                                <footer className="kds-actions">
+                                    {pedido.estado === "pagado" && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="kds-action-btn kds-action-fire"
+                                                disabled={ocupado}
+                                                onClick={() =>
+                                                    cambiarEstado(pedido.id, "en_preparacion")
+                                                }
+                                            >
+                                                <Flame size={15} />
+                                                <span>Iniciar preparación</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="kds-action-btn kds-action-ready"
+                                                disabled={ocupado}
+                                                onClick={() => cambiarEstado(pedido.id, "listo")}
+                                            >
+                                                <CheckCircle2 size={15} />
+                                                <span>Listo</span>
+                                            </button>
+                                        </>
+                                    )}
 
-                                {pedido.estado === "pagado" && (
-                                    <div className="status-actions">
+                                    {pedido.estado === "en_preparacion" && (
                                         <button
                                             type="button"
-                                            className="btn btn-amber btn-sm"
-                                            disabled={ocupado}
-                                            onClick={() =>
-                                                cambiarEstado(pedido.id, "en_preparacion")
-                                            }
-                                        >
-                                            <Flame size={14} />
-                                            <span>Iniciar preparación</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="btn btn-secondary btn-sm"
+                                            className="kds-action-btn kds-action-ready kds-action-full"
                                             disabled={ocupado}
                                             onClick={() => cambiarEstado(pedido.id, "listo")}
                                         >
-                                            <CheckCircle2 size={14} />
-                                            <span>Marcar Listo</span>
+                                            <CheckCircle2 size={16} />
+                                            <span>Marcar LISTO · Avisar a Mesero</span>
                                         </button>
-                                    </div>
-                                )}
+                                    )}
 
-                                {pedido.estado === "en_preparacion" && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-dark btn-sm btn-full"
-                                        disabled={ocupado}
-                                        onClick={() => cambiarEstado(pedido.id, "listo")}
-                                    >
-                                        <CheckCircle2 size={15} />
-                                        <span>Marcar Listo (Avisar a Mesero)</span>
-                                    </button>
-                                )}
+                                    {pedido.estado === "listo" && (
+                                        <div className="kds-ready-strip">
+                                            <CheckCircle2 size={15} />
+                                            <span>Listo en pase — esperando recojo del mesero</span>
+                                        </div>
+                                    )}
 
-                                {pedido.estado === "listo" && (
-                                    <div className="order-note-box">
-                                        Listo en pase — esperando entrega del mesero.
-                                    </div>
-                                )}
+                                    {pedido.estado === "entregado" && (
+                                        <div className="kds-done-strip">
+                                            <span>Comanda entregada en mesa</span>
+                                        </div>
+                                    )}
+                                </footer>
                             </article>
                         );
                     })}
